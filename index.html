@@ -1582,6 +1582,64 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
 .gm-card-review-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .gm-portfolio-empty{ border:1px solid rgba(255,255,255,.16) !important; border-style:solid !important; background:linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02)) !important; }
 </style>
+<style>
+/* ===== GM UPDATE 2026-12-14: Home Form + Contact Icons + Service Article + Gallery Swipe ===== */
+.gm-home-form-section{padding:48px 5% 10px;max-width:1100px;margin:0 auto}
+.gm-home-form-wrap{background:linear-gradient(165deg,rgba(255,255,255,.08),rgba(255,255,255,.02));border:1px solid var(--border-color);border-radius:22px;padding:28px}
+.gm-home-form-wrap h2{font-size:clamp(1.6rem,4vw,2.2rem);margin:10px 0 8px}
+.gm-home-privacy{color:var(--text-muted);line-height:1.65;margin:0 0 8px}
+.gm-home-privacy-bn{color:#cbd5e1;font-size:.92rem;line-height:1.6;margin:0 0 18px}
+.gm-home-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.gm-home-field{display:flex;flex-direction:column;gap:6px}
+.gm-home-field label{font-weight:700;font-size:.88rem}
+.gm-home-field input,.gm-home-field textarea,.gm-home-field select{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:#050a16;color:#f8fafc;font-size:.95rem}
+.gm-home-field textarea{resize:vertical;min-height:88px}
+.gm-home-field.gm-full{grid-column:1/-1}
+.gm-home-send{width:100%;margin-top:16px;padding:14px;border:0;border-radius:999px;background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff;font-weight:800;font-size:1rem;cursor:pointer}
+.gm-home-send:disabled{opacity:.6;cursor:wait}
+.gm-home-status{margin-top:10px;font-size:.9rem;color:#93c5fd;text-align:center;min-height:20px}
+.gm-home-note{font-size:.82rem;color:var(--text-muted);text-align:center;margin:8px 0 0}
+@media(max-width:700px){.gm-home-form-grid{grid-template-columns:1fr}.gm-home-form-wrap{padding:20px 16px}}
+.gm-contact-icons-wrap{max-width:720px;margin:0 auto;text-align:center;background:var(--card-bg);border:1px solid var(--border-color);border-radius:22px;padding:28px}
+.gm-contact-icon-row{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin:18px 0}
+.gm-contact-icon-btn{width:96px;height:96px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:linear-gradient(165deg,rgba(255,255,255,.1),rgba(255,255,255,.02));color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:700}
+.gm-contact-icon-btn i{font-size:2rem}
+.gm-contact-icon-btn.gm-wa i{color:#25D366}.gm-contact-icon-btn.gm-tg i{color:#229ED9}.gm-contact-icon-btn.gm-mail i{color:#f59e0b}
+.gm-contact-icon-btn:hover{transform:translateY(-3px);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.gm-contact-hint{color:var(--text-muted);line-height:1.6;font-size:.92rem}
+.gm-contact-modal{position:fixed;inset:0;z-index:4200;background:rgba(2,6,23,.82);backdrop-filter:blur(6px);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:22px 14px}
+.gm-contact-modal.gm-hidden{display:none!important}
+.gm-contact-modal-box{width:min(680px,100%);background:#0b1220;border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:24px;position:relative}
+.gm-contact-modal-close{position:absolute;right:12px;top:12px}
+.gm-contact-platform-switch{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.gm-contact-platform-switch button{padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;font-weight:700}
+.gm-contact-platform-switch button.gm-active{background:linear-gradient(90deg,#7c3aed,#2563eb);border-color:transparent}
+.gm-contact-modal-box .gm-home-field{margin-bottom:10px}
+.gm-service-article-section{padding:10px 5% 0;max-width:1100px;margin:0 auto}
+.gm-service-article-box{background:linear-gradient(165deg,rgba(255,255,255,.08),rgba(255,255,255,.02));border:1px solid var(--border-color);border-radius:22px;padding:28px}
+.gm-service-article-box h2{font-size:clamp(1.5rem,3.5vw,2rem);margin:10px 0 12px;line-height:1.3}
+.gm-service-article-body{color:#e2e8f0;line-height:1.75;font-size:1rem}
+.gm-service-article-body p{margin:0 0 12px}
+.gm-service-article-body h3{margin:18px 0 8px;font-size:1.15rem}
+.gm-service-article-body ul{margin:0 0 12px 18px}
+.gm-service-article-body li{margin-bottom:6px}
+.gm-service-article-meta{font-size:.82rem;color:var(--text-muted);margin-top:14px}
+.gm-review-viewer{max-width:520px;margin:0 auto 18px;text-align:center}
+.gm-review-viewer-main{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;background:#0b1220;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:10px;touch-action:pan-y}
+.gm-review-viewer-main img{width:100%;max-height:560px;object-fit:contain;border-radius:12px;user-select:none;-webkit-user-drag:none}
+.gm-review-nav{width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;font-size:1.4rem;cursor:pointer;flex-shrink:0}
+.gm-review-viewer-meta{display:flex;justify-content:space-between;gap:10px;font-size:.82rem;color:#cbd5e1;margin-top:10px;flex-wrap:wrap}
+.gm-review-full-grid .gallery-item{cursor:pointer}
+.gm-review-full-grid .gallery-item.gm-active{outline:3px solid #7c3aed;outline-offset:2px}
+#imageModal .gm-modal-nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.55);color:#fff;font-size:1.6rem;cursor:pointer;z-index:5}
+#imageModal .gm-modal-prev{left:14px}#imageModal .gm-modal-next{right:14px}
+#imageModal .gm-modal-counter{position:absolute;bottom:58px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:6px 12px;border-radius:999px;font-size:.85rem;color:#fff}
+#imageModal .gm-modal-hint{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);font-size:.78rem;color:#cbd5e1;white-space:nowrap}
+.gm-reviews-shutter #gmGalleryGrid{cursor:grab;touch-action:pan-y}
+.gm-article-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.gm-article-toolbar button{padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;font-size:.82rem}
+.gm-article-preview{border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:14px;margin-top:10px;background:rgba(0,0,0,.18);line-height:1.7}
+</style>
 </head>
 
 <body>
@@ -1623,7 +1681,30 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
         </div>
     </section>
 
-    <!-- Trust Counter Section -->
+    
+    <!-- HOME FORM — below Hero, above Trust Counter. Direct to Telegram chat via backend. Previous Trust Counter kept below. -->
+    <section id="gmHomeForm" class="gm-home-form-section">
+        <div class="gm-home-form-wrap">
+            <span class="badge gm-premium-badge">Start Here</span>
+            <h2>Start Your Project</h2>
+            <p class="gm-home-privacy">Fill in your details and send — we will contact you. For privacy and confidentiality, we do not show our contact information here. Our service must stay confidential, so please fill this form with your details and send — we will contact you.</p>
+            <div class="gm-home-form-grid">
+                <div class="gm-home-field"><label for="gmHomeAppName">App Name *</label><input id="gmHomeAppName" type="text" placeholder="e.g. My App Name" autocomplete="off"></div>
+                <div class="gm-home-field"><label for="gmHomeAppId">App ID *</label><input id="gmHomeAppId" type="text" placeholder="e.g. com.example.app" autocomplete="off"></div>
+                <div class="gm-home-field"><label for="gmHomeFeedbackCount">Required Number of Feedbacks *</label><input id="gmHomeFeedbackCount" type="number" min="1" placeholder="e.g. 50"></div>
+                <div class="gm-home-field"><label for="gmHomeCountries">Target Countries *</label><input id="gmHomeCountries" type="text" placeholder="e.g. USA, UK, Bangladesh"></div>
+                <div class="gm-home-field"><label for="gmHomeContact">Your Contact Info *</label><input id="gmHomeContact" type="text" placeholder="Your WhatsApp / Telegram / Email"></div>
+                <div class="gm-home-field"><label for="gmHomeContactMethod">How should we contact you?</label><select id="gmHomeContactMethod"><option value="WhatsApp">WhatsApp</option><option value="Telegram">Telegram</option><option value="Email">Email</option></select></div>
+                <div class="gm-home-field gm-full"><label for="gmHomeFeatures">App Features</label><textarea id="gmHomeFeatures" rows="3" placeholder="What does your app do? Main features..."></textarea></div>
+                <div class="gm-home-field gm-full"><label for="gmHomeDetails">Additional Details</label><textarea id="gmHomeDetails" rows="3" placeholder="Anything else we should know? Timeline, special note..."></textarea></div>
+            </div>
+            <button class="gm-home-send" type="button" id="gmHomeFormSendBtn" onclick="gmSendHomeForm()">Send — Goes Directly to Telegram Chat</button>
+            <p class="gm-home-status" id="gmHomeFormStatus"></p>
+            <p class="gm-home-note">This form goes directly to our Telegram chat. You do not need to press Send again inside Telegram.</p>
+        </div>
+    </section>
+
+<!-- Trust Counter Section -->
     <div class="trust-counter">
         <div class="stats-grid">
             <div class="stat-card">
@@ -1649,7 +1730,19 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
         </div>
     </div>
 
-    <!-- Services Section -->
+    
+    <!-- SERVICE ARTICLE — above Services -->
+    <section id="gmServiceArticle" class="gm-service-article-section" style="display:none">
+        <div class="gm-service-article-box" id="gmServiceArticleBox">
+            <span class="badge gm-premium-badge">Service Guide</span>
+            <h2 id="gmServiceArticleTitle"></h2>
+            <div id="gmServiceArticleBody" class="gm-service-article-body">
+                <!-- Article will be written from Admin Panel - intentionally empty until admin writes it. -->
+            </div>
+        </div>
+    </section>
+
+<!-- Services Section -->
     <section id="services" style="background-color: var(--surface-color);">
         <div class="section-header">
             <span class="badge gm-premium-badge" id="gmServicesBadge">Our Expertise</span>
@@ -1678,7 +1771,7 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
                 <div class="payment-group">
                     <h4 id="gmPaymentAcceptTitle" style="color: #10b981; margin-bottom: 15px; font-size: 1.1rem; font-weight: 600;"><i class="fas fa-check-circle" style="margin-right: 5px;"></i> We Accept (Primary)</h4>
                     <div class="payment-methods" id="gmPaymentAcceptList">
-                        <!-- Payment methods updated: managed from Admin Panel. -->
+                        <!-- Payment methods updated. -->
                         <div class="payment-item active-method">
                             <i class="fab fa-bitcoin"></i> USDT (TRC20/BEP20)
                             <i class="fas fa-check-circle"></i>
@@ -1711,7 +1804,7 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
                         </div>
                     </div>
                     <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 18px; line-height: 1.6; padding: 12px; background: rgba(0,0,0,0.2); border-radius: 8px; border: 1px solid var(--border-color);">
-                        <i class="fas fa-info-circle" style="color: var(--primary-color);"></i> <span id="gmPaymentNote">Payment information is managed from the Admin Panel. Please ask in live chat for the current instructions.</span>
+                        <i class="fas fa-info-circle" style="color: var(--primary-color);"></i> <span id="gmPaymentNote">Please ask in live chat for the current instructions.</span>
                     </p>
                 </div>
             </div>
@@ -1800,6 +1893,14 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
         <div class="gm-review-full-head">
             <div><span class="gm-review-full-kicker">✦ PROOF OF WORK</span><h3>All Reviews</h3></div>
             <button class="gm-review-full-close" type="button" id="gmReviewFullCloseBtn" onclick="closeReviewGallery();return false;">✕ CLOSE</button>
+        </div>
+        <div class="gm-review-viewer" id="gmReviewViewer">
+            <div class="gm-review-viewer-main" id="gmReviewViewerMain">
+                <button class="gm-review-nav gm-review-prev" type="button" onclick="gmReviewPrev()" aria-label="Previous screenshot">‹</button>
+                <img id="gmReviewFullImg" src="" alt="Review screenshot">
+                <button class="gm-review-nav gm-review-next" type="button" onclick="gmReviewNext()" aria-label="Next screenshot">›</button>
+            </div>
+            <div class="gm-review-viewer-meta"><span id="gmReviewCounter">1 / 15</span><span>Swipe left / right to see next • Drag or use arrows • Tap a thumbnail below to jump</span></div>
         </div>
         <div class="gm-review-full-grid" id="gmReviewFullGrid"></div>
     </div>
@@ -1949,84 +2050,27 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
         </div>
     </section>
 
-    <!-- Advanced Contact Section -->
+    <!-- Advanced Contact Section — ICONS ONLY. No number / username / email shown on page. Click icon -> form opens -> Send opens that platform's send box. -->
     <section id="contact">
         <div class="section-header">
             <span class="badge gm-premium-badge" id="gmContactBadge">Let's Connect</span>
             <h2 id="gmContactTitle">Start Your Project Today</h2>
-            <p id="gmContactSubtitle">Fill out the details below and select your preferred platform to send us a direct message.</p>
+            <p id="gmContactSubtitle">Your privacy is protected — we do not show our contact details here. Tap any icon below to open the form. Fill it, then press Send — it will open that platform's send box with your message ready. Press Send there, and it will come to us on that platform.</p>
         </div>
-
-        <div class="contact-wrapper" style="max-width: 1100px; margin: 0 auto;">
-            
-            <!-- Contact Info Panel -->
-            <div class="contact-info-panel">
-                <h3 id="gmContactInfoTitle">Contact Info</h3>
-                <p id="gmContactInfoSubtitle">We are available 24/7 to answer your queries and help your business grow.</p>
-                
-                <div class="info-item">
-                    <div class="icon"><i class="fas fa-building"></i></div>
-                    <div>
-                        <p>Agency</p>
-                        <p>Google Marketing</p>
-                    </div>
-                </div>
-                <div class="info-item">
-                    <div class="icon"><i class="fab fa-whatsapp"></i></div>
-                    <div>
-                        <p>WhatsApp</p>
-                        <p><a href="https://wa.me/8801647323233" target="_blank" rel="noopener" style="color:inherit;overflow-wrap:anywhere">+880 1647-323233</a></p>
-                    </div>
-                </div>
-                <div class="info-item">
-                    <div class="icon"><i class="fab fa-telegram-plane"></i></div>
-                    <div>
-                        <p>Telegram</p>
-                        <p><a href="https://t.me/DirectorShakil" target="_blank" rel="noopener" style="color:inherit;overflow-wrap:anywhere">@DirectorShakil</a></p>
-                    </div>
-                </div>
-                <div class="info-item">
-                    <div class="icon"><i class="fas fa-envelope"></i></div>
-                    <div>
-                        <p>Email</p>
-                        <p>afshakil279@gmail.com</p>
-                    </div>
-                </div>
+        <div class="gm-contact-icons-wrap">
+            <div class="gm-contact-icon-row">
+                <button class="gm-contact-icon-btn gm-wa" type="button" onclick="gmOpenContactForm('whatsapp')" aria-label="Send via WhatsApp"><i class="fab fa-whatsapp"></i><span>WhatsApp</span></button>
+                <button class="gm-contact-icon-btn gm-tg" type="button" onclick="gmOpenContactForm('telegram')" aria-label="Send via Telegram"><i class="fab fa-telegram-plane"></i><span>Telegram</span></button>
+                <button class="gm-contact-icon-btn gm-mail" type="button" onclick="gmOpenContactForm('email')" aria-label="Send via Email"><i class="fas fa-envelope"></i><span>Email</span></button>
             </div>
-
-            <!-- Interactive Form -->
-            <div class="custom-form">
-                <div class="input-group">
-                    <label>App Name / Map Link / ID</label>
-                    <input type="text" id="appName" placeholder="e.g. My App Name or Link" required>
-                </div>
-                <div class="input-group">
-                    <label>Your Contact Info</label>
-                    <input type="text" id="userContact" placeholder="Your WhatsApp number or Email" required>
-                </div>
-                <div class="input-group">
-                    <label>Requirements / Message</label>
-                    <textarea id="userMessage" rows="4" placeholder="Tell us what you need..."></textarea>
-                </div>
-
-                <button class="btn btn-primary" id="mainSubmitBtn" onclick="showOptions()" style="width: 100%; margin-top: 10px;">
-                    Choose Send Option <i class="fas fa-arrow-right"></i>
-                </button>
-
-                <!-- Hidden Send Options -->
-                <div class="send-options" id="sendOptionsBlock">
-                    <p style="font-size: 0.9rem; color: var(--text-muted); text-align: center; margin-bottom: 5px;">Send message via:</p>
-                    <button class="btn btn-wa" onclick="sendMessage('whatsapp')"><i class="fab fa-whatsapp"></i> Send via WhatsApp</button>
-                    <button class="btn btn-tg" onclick="sendMessage('telegram')"><i class="fab fa-telegram-plane"></i> Send via Telegram</button>
-                    <button class="btn btn-mail" onclick="sendMessage('email')"><i class="fas fa-envelope"></i> Send via Email</button>
-                </div>
-            </div>
-            
+            <p class="gm-contact-hint">Tap <strong>WhatsApp / Telegram / Email</strong> — the form will open. If you need our contact to forward to someone, please send your contact via this form or Live Chat — we will contact you. In Live Chat, if you ask for our contact, the bot will send it automatically.</p>
+            <button class="btn btn-primary" type="button" onclick="gmOpenContactForm('whatsapp')">Open Form</button>
+            <p style="font-size:.82rem;color:var(--text-muted);margin-top:10px">Same 7 details as the Home form — App Name, App ID, Feedbacks, Countries, Your Contact, Features, Details.</p>
         </div>
     </section>
 
 
-    <!-- Live chat launcher and window -->
+<!-- Live chat launcher and window -->
     <button type="button" class="gm-chat-launcher" id="gmChatLauncher" aria-label="Open live chat" onclick="GM.toggleChat()">
         <i class="fas fa-comments"></i><span class="gm-chat-badge" id="gmChatBadge">!</span>
     </button>
@@ -2216,13 +2260,42 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
         </div>
     </footer>
 
-    <!-- Image Modal -->
-    <div id="imageModal" class="modal" onclick="closeModal()">
-        <span class="close-modal">&times;</span>
-        <img class="modal-content" id="modalImg">
+    <!-- Image Modal — with swipe + arrows. See More gallery system kept, swipe added. -->
+    <div id="imageModal" class="modal" onclick="if(event.target===this) closeModal()">
+        <span class="close-modal" onclick="closeModal()">&times;</span>
+        <button class="gm-modal-nav gm-modal-prev" type="button" onclick="event.stopPropagation(); gmModalPrev()">‹</button>
+        <img class="modal-content" id="modalImg" onclick="event.stopPropagation()">
+        <button class="gm-modal-nav gm-modal-next" type="button" onclick="event.stopPropagation(); gmModalNext()">›</button>
+        <div class="gm-modal-counter" id="gmModalCounter"></div>
+        <p class="gm-modal-hint">Swipe left / right or use arrows</p>
     </div>
 
-    <!-- JavaScript for Interactivity -->
+    <!-- Contact Form Modal — opened by WhatsApp / Telegram / Email icons. Same 7 fields as Home form. -->
+    <div id="gmContactFormModal" class="gm-contact-modal gm-hidden" role="dialog" aria-modal="true" aria-label="Contact form">
+        <div class="gm-contact-modal-box">
+            <button class="gm-icon-btn gm-contact-modal-close" type="button" onclick="gmCloseContactForm()" aria-label="Close">✕</button>
+            <h3>Send Your Details</h3>
+            <p style="color:#cbd5e1;line-height:1.6">Fill the form. Press Send — it will open <strong id="gmContactFormPlatformLabel">WhatsApp</strong> send box with your message ready. Press Send there, and it will come to us on that platform.</p>
+            <div class="gm-contact-platform-switch" id="gmContactPlatformSwitch">
+                <button type="button" data-platform="whatsapp" onclick="gmSetContactPlatform('whatsapp')">WhatsApp</button>
+                <button type="button" data-platform="telegram" onclick="gmSetContactPlatform('telegram')">Telegram</button>
+                <button type="button" data-platform="email" onclick="gmSetContactPlatform('email')">Email</button>
+            </div>
+            <div class="gm-home-field"><label for="gmContactAppName">App Name *</label><input id="gmContactAppName" type="text" placeholder="e.g. My App Name"></div>
+            <div class="gm-home-field"><label for="gmContactAppId">App ID *</label><input id="gmContactAppId" type="text" placeholder="e.g. com.example.app"></div>
+            <div class="gm-home-field"><label for="gmContactFeedbackCount">Required Number of Feedbacks *</label><input id="gmContactFeedbackCount" type="number" min="1" placeholder="e.g. 50"></div>
+            <div class="gm-home-field"><label for="gmContactCountries">Target Countries *</label><input id="gmContactCountries" type="text" placeholder="e.g. USA, UK, Bangladesh"></div>
+            <div class="gm-home-field"><label for="gmContactInfo">Your Contact Info *</label><input id="gmContactInfo" type="text" placeholder="Your WhatsApp / Telegram / Email"></div>
+            <div class="gm-home-field"><label for="gmContactMethod">How should we contact you?</label><select id="gmContactMethod"><option value="WhatsApp">WhatsApp</option><option value="Telegram">Telegram</option><option value="Email">Email</option></select></div>
+            <div class="gm-home-field"><label for="gmContactFeatures">App Features</label><textarea id="gmContactFeatures" rows="3" placeholder="What does your app do?"></textarea></div>
+            <div class="gm-home-field"><label for="gmContactDetails">Additional Details</label><textarea id="gmContactDetails" rows="3" placeholder="Anything else?"></textarea></div>
+            <button class="gm-home-send" type="button" onclick="gmSendContactForm()">Send via <span id="gmContactSendLabel">WhatsApp</span></button>
+            <p class="gm-home-status" id="gmContactFormStatus"></p>
+            <p class="gm-home-note">This does NOT go to Telegram chat only — it goes to the platform you chose, via that platform's send box.</p>
+        </div>
+    </div>
+
+<!-- JavaScript for Interactivity -->
     <script>
         // Toggle Mobile Menu
         function toggleMenu() {
@@ -3105,11 +3178,11 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
   <div class="gm-order-page-head">
     <button class="gm-action" type="button" onclick="GM.closeOrderPage()">← Back to Portfolio</button>
     <h2>Order Now</h2>
-    <p class="gm-muted" style="color:#94a3b8">Choose a service below. These are the exact cards created in Admin Panel → Services &amp; Pricing, with rate and full details. Tap Order — if you are not signed in, you go straight to Create Account, and after creating it your order is sent automatically to live chat.</p>
+    <p class="gm-muted" style="color:#94a3b8">Choose a service below with rate and full details. Tap Order — if you are not signed in, you go straight to Create Account, and after creating it your order is sent automatically to live chat.</p>
     <div id="gmOrderPageStatus" class="gm-inline-status"></div>
   </div>
   <div class="gm-order-grid" id="gmOrderPageGrid"><p class="gm-muted">Loading services…</p></div>
-  <p class="gm-muted" style="max-width:1100px;margin:18px auto 0">Tap Order on any card — it goes straight to live chat. Admin sees it instantly and replies here.</p>
+  <p class="gm-muted" style="max-width:1100px;margin:18px auto 0">Tap Order on any card — it goes straight to live chat. We will reply here.</p>
 </div>
 
 <!-- Portfolio notification popover -->
@@ -3169,7 +3242,7 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
     var el=document.getElementById('gmPaymentNote');
     if(!el) return;
     if(text && String(text).trim()) el.textContent=String(text);
-    else el.textContent='Payment information is managed from the Admin Panel. Please ask in live chat for the current instructions.';
+    else el.textContent='Please ask in live chat for the current instructions.';
   }
 
   // ---- 6. Portfolio notice ----
@@ -3462,7 +3535,7 @@ function tryWire(){
           }
         }catch(e){}
         // Payment note + notice
-        var pn=document.getElementById('gmPaymentNote'); if(pn) pn.textContent=(v.paymentNote&&String(v.paymentNote).trim())? String(v.paymentNote) : 'Payment information is managed from the Admin Panel. Please ask in live chat for the current instructions.';
+        var pn=document.getElementById('gmPaymentNote'); if(pn) pn.textContent=(v.paymentNote&&String(v.paymentNote).trim())? String(v.paymentNote) : 'Please ask in live chat for the current instructions.';
         var nt=document.getElementById('gmPortfolioNotifText'); if(nt) nt.textContent=(v.portfolioNotice&&String(v.portfolioNotice).trim())? String(v.portfolioNotice) : 'No new announcement yet.';
         // Pre-fill admin inputs if admin panel is open
         try{
@@ -4658,6 +4731,380 @@ section[id], div[id]{ scroll-margin-top:96px !important; }
   });
 })();
 </script>
+<!-- ===== GM UPDATE 2026-12-14: Home Form (direct to Telegram) + Contact Icons (via platform send box) + Gallery Swipe + Service Article (Admin) ===== -->
+<script>
+(function(){
+  function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function val(id){ var el=document.getElementById(id); return el? String(el.value||'').trim() : ''; }
+  function setStatus(id, msg, ok){ var el=document.getElementById(id); if(el){ el.textContent=msg||''; el.style.color = ok? '#6ee7b7' : '#93c5fd'; } }
+  function buildFormText(prefix, d){
+    return prefix + "\n\n"
+      + "App Name: " + (d.appName||'-') + "\n"
+      + "App ID: " + (d.appId||'-') + "\n"
+      + "Required Feedbacks: " + (d.count||'-') + "\n"
+      + "Target Countries: " + (d.countries||'-') + "\n"
+      + "Client Contact (" + (d.method||'WhatsApp') + "): " + (d.contact||'-') + "\n"
+      + "App Features: " + (d.features||'-') + "\n"
+      + "Additional Details: " + (d.details||'-');
+  }
+  function collectHome(){
+    return { appName: val('gmHomeAppName'), appId: val('gmHomeAppId'), count: val('gmHomeFeedbackCount'), countries: val('gmHomeCountries'), contact: val('gmHomeContact'), method: val('gmHomeContactMethod')||'WhatsApp', features: val('gmHomeFeatures'), details: val('gmHomeDetails') };
+  }
+  function collectContact(){
+    return { appName: val('gmContactAppName'), appId: val('gmContactAppId'), count: val('gmContactFeedbackCount'), countries: val('gmContactCountries'), contact: val('gmContactInfo'), method: val('gmContactMethod')||'WhatsApp', features: val('gmContactFeatures'), details: val('gmContactDetails') };
+  }
+  function validateData(d, statusId){
+    if(!d.appName || !d.appId){ setStatus(statusId, 'Please fill App Name and App ID.', false); return false; }
+    if(!d.count){ setStatus(statusId, 'Please fill Required Number of Feedbacks.', false); return false; }
+    if(!d.countries){ setStatus(statusId, 'Please fill Target Countries.', false); return false; }
+    if(!d.contact){ setStatus(statusId, 'Please fill Your Contact Info.', false); return false; }
+    return true;
+  }
+  function getContactDest(){
+    var c = window.GM_CONTACT_INFO || {};
+    return { whatsappNumber: '8801647323233', telegramUser: 'DirectorShakil', email: 'afshakil279@gmail.com' };
+  }
+  var BACKEND_BASE = 'https://portfolio-live-chat-bot.onrender.com';
+  window.gmSendHomeForm = async function(){
+    var d = collectHome();
+    if(!validateData(d, 'gmHomeFormStatus')) return;
+    var btn = document.getElementById('gmHomeFormSendBtn');
+    if(btn) btn.disabled = true;
+    setStatus('gmHomeFormStatus', 'Sending directly to Telegram chat...', false);
+    var text = buildFormText('New Service Request (Home Form)', d);
+    var sent = false;
+    try{
+      var res = await fetch(BACKEND_BASE + '/api/home-form', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ appName: d.appName, appId: d.appId, feedbackCount: d.count, countries: d.countries, contact: d.contact, contactMethod: d.method, features: d.features, details: d.details, text: text, sentAt: new Date().toISOString() })
+      });
+      var j = await res.json().catch(function(){ return {}; });
+      if(res.ok && (j.ok || j.telegram_message_id)) sent = true;
+    }catch(e){ sent = false; }
+    if(sent){
+      setStatus('gmHomeFormStatus', 'Sent! We received it in Telegram chat and will contact you on ' + d.method + ' - ' + d.contact, true);
+      ['gmHomeAppName','gmHomeAppId','gmHomeFeedbackCount','gmHomeCountries','gmHomeFeatures','gmHomeDetails'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
+    } else {
+      var dest = getContactDest();
+      setStatus('gmHomeFormStatus', 'Backend was busy - opening Telegram send box as fallback. Press Send there.', false);
+      try{ window.open('https://t.me/' + dest.telegramUser + '?text=' + encodeURIComponent(text), '_blank'); }catch(e){}
+    }
+    if(btn) btn.disabled = false;
+  };
+  window.gmContactPlatform = 'whatsapp';
+  window.gmOpenContactForm = function(platform){
+    window.gmContactPlatform = platform || 'whatsapp';
+    window.gmSetContactPlatform(window.gmContactPlatform);
+    var m = document.getElementById('gmContactFormModal');
+    if(m){ m.classList.remove('gm-hidden'); document.body.style.overflow='hidden'; }
+    try{
+      if(!val('gmContactAppName') && val('gmHomeAppName')) document.getElementById('gmContactAppName').value = val('gmHomeAppName');
+      if(!val('gmContactAppId') && val('gmHomeAppId')) document.getElementById('gmContactAppId').value = val('gmHomeAppId');
+      if(!val('gmContactFeedbackCount') && val('gmHomeFeedbackCount')) document.getElementById('gmContactFeedbackCount').value = val('gmHomeFeedbackCount');
+      if(!val('gmContactCountries') && val('gmHomeCountries')) document.getElementById('gmContactCountries').value = val('gmHomeCountries');
+      if(!val('gmContactInfo') && val('gmHomeContact')) document.getElementById('gmContactInfo').value = val('gmHomeContact');
+      if(!val('gmContactFeatures') && val('gmHomeFeatures')) document.getElementById('gmContactFeatures').value = val('gmHomeFeatures');
+      if(!val('gmContactDetails') && val('gmHomeDetails')) document.getElementById('gmContactDetails').value = val('gmHomeDetails');
+    }catch(e){}
+    var inp = document.getElementById('gmContactAppName'); if(inp) inp.focus();
+  };
+  window.gmCloseContactForm = function(){
+    var m = document.getElementById('gmContactFormModal');
+    if(m){ m.classList.add('gm-hidden'); document.body.style.overflow=''; }
+  };
+  window.gmSetContactPlatform = function(platform){
+    window.gmContactPlatform = platform || 'whatsapp';
+    var label = platform==='whatsapp' ? 'WhatsApp' : platform==='telegram' ? 'Telegram' : 'Email';
+    var a = document.getElementById('gmContactFormPlatformLabel'); if(a) a.textContent = label;
+    var b = document.getElementById('gmContactSendLabel'); if(b) b.textContent = label;
+    document.querySelectorAll('#gmContactPlatformSwitch button').forEach(function(btn){
+      btn.classList.toggle('gm-active', btn.getAttribute('data-platform')===platform);
+    });
+    try{ var sel=document.getElementById('gmContactMethod'); if(sel) sel.value = label; }catch(e){}
+  };
+  window.gmSendContactForm = function(){
+    var d = collectContact();
+    if(!validateData(d, 'gmContactFormStatus')) return;
+    var platform = window.gmContactPlatform || 'whatsapp';
+    var label = platform==='whatsapp' ? 'WhatsApp' : platform==='telegram' ? 'Telegram' : 'Email';
+    var text = buildFormText('New Service Request (Contact - ' + label + ')', d);
+    var dest = getContactDest();
+    setStatus('gmContactFormStatus', 'Opening ' + label + ' send box... Press Send there.', false);
+    try{
+      if(platform==='whatsapp'){
+        window.open('https://wa.me/' + dest.whatsappNumber + '?text=' + encodeURIComponent(text), '_blank');
+      } else if(platform==='telegram'){
+        window.open('https://t.me/' + dest.telegramUser + '?text=' + encodeURIComponent(text), '_blank');
+      } else {
+        var subject = encodeURIComponent('New Service Request - Google Marketing');
+        window.open('mailto:' + dest.email + '?subject=' + subject + '&body=' + encodeURIComponent(text), '_blank');
+      }
+    }catch(e){}
+    setTimeout(function(){ setStatus('gmContactFormStatus', label + ' send box opened. Press Send there - it will come to us on ' + label + '.', true); }, 600);
+  };
+  window.showOptions = function(){ window.gmOpenContactForm('whatsapp'); };
+  window.sendMessage = function(platform){ window.gmOpenContactForm(platform||'whatsapp'); };
+  document.addEventListener('keydown', function(ev){ if(ev.key==='Escape') window.gmCloseContactForm(); });
+  document.addEventListener('click', function(ev){
+    var m=document.getElementById('gmContactFormModal');
+    if(m && ev.target===m) window.gmCloseContactForm();
+  });
+  var gmReviewImages = [];
+  var gmReviewIndex = 0;
+  function gmCollectImages(){
+    var grid = document.getElementById('gmGalleryGrid');
+    if(!grid) return [];
+    var imgs = grid.querySelectorAll('img');
+    var arr = [];
+    imgs.forEach(function(im){ if(im.src) arr.push(im.src); });
+    return arr;
+  }
+  function gmUpdateCounter(){
+    var c = document.getElementById('gmReviewCounter');
+    if(c && gmReviewImages.length) c.textContent = (gmReviewIndex+1) + ' / ' + gmReviewImages.length;
+    var mc = document.getElementById('gmModalCounter');
+    if(mc && gmReviewImages.length) mc.textContent = (gmReviewIndex+1) + ' / ' + gmReviewImages.length;
+    var fullGrid = document.getElementById('gmReviewFullGrid');
+    if(fullGrid){
+      var items = fullGrid.querySelectorAll('.gallery-item');
+      items.forEach(function(it, idx){ it.classList.toggle('gm-active', idx===gmReviewIndex); });
+    }
+  }
+  window.gmReviewShow = function(idx){
+    gmReviewImages = gmCollectImages();
+    if(!gmReviewImages.length) return;
+    gmReviewIndex = ((idx % gmReviewImages.length) + gmReviewImages.length) % gmReviewImages.length;
+    var img = document.getElementById('gmReviewFullImg');
+    if(img) img.src = gmReviewImages[gmReviewIndex];
+    var mImg = document.getElementById('modalImg');
+    if(mImg && document.getElementById('imageModal') && document.getElementById('imageModal').style.display==='flex'){
+      mImg.src = gmReviewImages[gmReviewIndex];
+    }
+    gmUpdateCounter();
+  };
+  window.gmReviewNext = function(){ window.gmReviewShow(gmReviewIndex+1); };
+  window.gmReviewPrev = function(){ window.gmReviewShow(gmReviewIndex-1); };
+  window.gmModalNext = function(){ window.gmReviewShow(gmReviewIndex+1); var mImg=document.getElementById('modalImg'); if(mImg) mImg.src = gmReviewImages[gmReviewIndex]; };
+  window.gmModalPrev = function(){ window.gmReviewShow(gmReviewIndex-1); var mImg=document.getElementById('modalImg'); if(mImg) mImg.src = gmReviewImages[gmReviewIndex]; };
+  function addSwipe(el, onLeft, onRight){
+    if(!el) return;
+    var sx=0, sy=0, moved=false;
+    el.addEventListener('touchstart', function(e){ if(e.touches.length===1){ sx=e.touches[0].clientX; sy=e.touches[0].clientY; moved=true; } }, {passive:true});
+    el.addEventListener('touchend', function(e){
+      if(!moved) return; moved=false;
+      var ex = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientX : 0;
+      var ey = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : 0;
+      var dx = ex - sx, dy = ey - sy;
+      if(Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)*1.5){
+        if(dx < 0) onLeft(); else onRight();
+      }
+    }, {passive:true});
+    var mx=0, down=false;
+    el.addEventListener('mousedown', function(e){ mx=e.clientX; down=true; });
+    el.addEventListener('mouseup', function(e){ if(!down) return; down=false; var dx=e.clientX-mx; if(Math.abs(dx)>70){ if(dx<0) onLeft(); else onRight(); } });
+  }
+  function gmInitGallery(){
+    gmReviewImages = gmCollectImages();
+    var viewer = document.getElementById('gmReviewViewerMain');
+    addSwipe(viewer, function(){ window.gmReviewNext(); }, function(){ window.gmReviewPrev(); });
+    var grid = document.getElementById('gmGalleryGrid');
+    if(grid && !grid.__gmSwipeBound){
+      grid.__gmSwipeBound = true;
+      addSwipe(grid, function(){
+        gmReviewImages = gmCollectImages();
+        if(!gmReviewImages.length) return;
+        gmReviewIndex = (gmReviewIndex+1) % gmReviewImages.length;
+        var first = grid.querySelector('.gallery-item img');
+        var firstItem = grid.querySelector('.gallery-item');
+        if(first) first.src = gmReviewImages[gmReviewIndex];
+        if(firstItem) firstItem.setAttribute('onclick', "openModal('" + gmReviewImages[gmReviewIndex] + "')");
+        gmUpdateCounter();
+      }, function(){
+        gmReviewImages = gmCollectImages();
+        if(!gmReviewImages.length) return;
+        gmReviewIndex = (gmReviewIndex-1+gmReviewImages.length) % gmReviewImages.length;
+        var first = grid.querySelector('.gallery-item img');
+        var firstItem = grid.querySelector('.gallery-item');
+        if(first) first.src = gmReviewImages[gmReviewIndex];
+        if(firstItem) firstItem.setAttribute('onclick', "openModal('" + gmReviewImages[gmReviewIndex] + "')");
+        gmUpdateCounter();
+      });
+    }
+    var modalImg = document.getElementById('modalImg');
+    if(modalImg && !modalImg.__gmSwipeBound){
+      modalImg.__gmSwipeBound = true;
+      addSwipe(modalImg, function(){ window.gmModalNext(); }, function(){ window.gmModalPrev(); });
+    }
+    document.addEventListener('keydown', function(e){
+      var full = document.getElementById('gmReviewGalleryFull');
+      var modal = document.getElementById('imageModal');
+      var fullOpen = full && !full.classList.contains('gm-hidden') && full.style.display!=='none' && full.style.display!=='';
+      var modalOpen = modal && modal.style.display==='flex';
+      if(e.key==='ArrowRight' && (fullOpen || modalOpen)){ e.preventDefault(); window.gmReviewNext(); var mi=document.getElementById('modalImg'); if(modalOpen && mi) mi.src = gmReviewImages[gmReviewIndex]; }
+      if(e.key==='ArrowLeft' && (fullOpen || modalOpen)){ e.preventDefault(); window.gmReviewPrev(); var mi2=document.getElementById('modalImg'); if(modalOpen && mi2) mi2.src = gmReviewImages[gmReviewIndex]; }
+    });
+    var fullGrid = document.getElementById('gmReviewFullGrid');
+    if(fullGrid && !fullGrid.__gmBound){
+      fullGrid.__gmBound = true;
+      fullGrid.addEventListener('click', function(e){
+        var item = e.target.closest ? e.target.closest('.gallery-item') : null;
+        if(!item) return;
+        var items = Array.prototype.slice.call(fullGrid.querySelectorAll('.gallery-item'));
+        var idx = items.indexOf(item);
+        if(idx>=0){ e.preventDefault(); e.stopPropagation(); window.gmReviewShow(idx); var v=document.getElementById('gmReviewViewer'); if(v) v.scrollIntoView({behavior:'smooth', block:'start'}); }
+      });
+    }
+  }
+  var _origOpen = window.openReviewGallery;
+  window.openReviewGallery = function(){
+    if(typeof _origOpen==='function'){ try{ _origOpen(); }catch(e){} }
+    var full=document.getElementById('gmReviewGalleryFull');
+    if(full){ full.classList.remove('gm-hidden'); full.style.display='block'; document.body.style.overflow='hidden'; }
+    gmReviewImages = gmCollectImages();
+    var dst=document.getElementById('gmReviewFullGrid');
+    var src=document.getElementById('gmGalleryGrid');
+    if(dst && src && !dst.querySelector('.gallery-item')){
+      var items=src.querySelectorAll('.gallery-item');
+      items.forEach(function(it){ var c=it.cloneNode(true); c.style.display=''; dst.appendChild(c); });
+    }
+    window.gmReviewShow(0);
+    gmInitGallery();
+  };
+  var _origModal = window.openModal;
+  window.openModal = function(src){
+    gmReviewImages = gmCollectImages();
+    var idx = gmReviewImages.indexOf(src);
+    if(idx>=0) gmReviewIndex = idx;
+    else if(src){ gmReviewImages.push(src); gmReviewIndex = gmReviewImages.length-1; }
+    var modal=document.getElementById('imageModal');
+    var mImg=document.getElementById('modalImg');
+    if(modal && mImg){ modal.style.display='flex'; mImg.src = src; gmUpdateCounter(); }
+    else if(typeof _origModal==='function'){ _origModal(src); }
+  };
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', gmInitGallery);
+  else setTimeout(gmInitGallery, 400);
+  setTimeout(gmInitGallery, 1500);
+  var ARTICLE_FONTS = {
+    'Outfit': "'Outfit', sans-serif",
+    'Inter': "'Inter', sans-serif",
+    'Poppins': "'Poppins', sans-serif",
+    'Hind Siliguri': "'Hind Siliguri', sans-serif",
+    'Noto Serif Bengali': "'Noto Serif Bengali', serif",
+    'Roboto': "'Roboto', sans-serif",
+    'Playfair Display': "'Playfair Display', serif"
+  };
+  function applyArticleFont(fontName){
+    var box=document.getElementById('gmServiceArticleBox');
+    if(!box) return;
+    box.style.fontFamily = ARTICLE_FONTS[fontName] || ARTICLE_FONTS['Outfit'];
+    var body=document.getElementById('gmServiceArticleBody');
+    if(body) body.style.fontFamily = 'inherit';
+  }
+  window.gmRenderServiceArticle = function(article){
+    if(!article) return;
+    var sec=document.getElementById('gmServiceArticle'); if(sec) sec.style.display='';
+    var t=document.getElementById('gmServiceArticleTitle');
+    var b=document.getElementById('gmServiceArticleBody');
+    if(t && article.title) t.textContent = article.title;
+    if(b && article.bodyHtml) b.innerHTML = article.bodyHtml;
+    else if(b && article.body) b.innerHTML = esc(article.body).replace(/\n/g,'<br>');
+    if(article.font) applyArticleFont(article.font);
+    var at=document.getElementById('gmAdminArticleTitle'); if(at && article.title && !at.value) at.value = article.title;
+    var af=document.getElementById('gmAdminArticleFont'); if(af && article.font) af.value = article.font;
+    var ab=document.getElementById('gmAdminArticleBody'); if(ab && article.bodyHtml && !ab.value) ab.value = article.bodyHtml;
+  };
+  function gmWatchArticle(){
+    try{
+      import('https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js').then(function(mod){
+        try{
+          var db = mod.getDatabase();
+          mod.onValue(mod.ref(db, 'siteSettings/serviceArticle'), function(snap){
+            var v = snap.val();
+            if(v) window.gmRenderServiceArticle(v);
+          });
+        }catch(e){}
+      }).catch(function(){});
+    }catch(e){}
+  }
+  setTimeout(gmWatchArticle, 1200);
+  function gmInjectArticleEditor(){
+    var panel = document.querySelector('[data-gm-admin-section="site"]');
+    if(!panel){
+      var candidates = document.querySelectorAll('.gm-panel, .gm-admin-page, [id*="AdminSite"], [id*="admin"]');
+      for(var i=0;i<candidates.length;i++){
+        if(candidates[i].textContent && candidates[i].textContent.indexOf('Site Settings')>=0){ panel = candidates[i]; break; }
+      }
+    }
+    if(!panel) return;
+    if(document.getElementById('gmAdminArticleEditor')) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'gmAdminArticleEditor';
+    wrap.className = 'gm-panel';
+    wrap.style.marginTop = '16px';
+    wrap.innerHTML =
+      '<h3>Service Article - Above Services</h3>'
+      + '<p class="gm-muted" style="line-height:1.6">This article shows <strong>above Services</strong>. Write it here - professional + any font. Use the toolbar for bold / heading / list.</p>'
+      + '<div class="gm-field"><label>Article Title</label><input id="gmAdminArticleTitle" placeholder="e.g. How Our Service Works - Honest, Manual & Safe"></div>'
+      + '<div class="gm-field"><label>Font</label><select id="gmAdminArticleFont"><option value="Outfit">Outfit (Default)</option><option value="Inter">Inter</option><option value="Poppins">Poppins</option><option value="Hind Siliguri">Hind Siliguri (Bangla)</option><option value="Noto Serif Bengali">Noto Serif Bengali</option><option value="Roboto">Roboto</option><option value="Playfair Display">Playfair Display</option></select></div>'
+      + '<div class="gm-article-toolbar">'
+      + '<button type="button" onclick="gmArticleFormat(\'b\')">B Bold</button>'
+      + '<button type="button" onclick="gmArticleFormat(\'i\')">I Italic</button>'
+      + '<button type="button" onclick="gmArticleFormat(\'h3\')">H Heading</button>'
+      + '<button type="button" onclick="gmArticleFormat(\'ul\')">List</button>'
+      + '<button type="button" onclick="gmArticlePreview()">Preview</button>'
+      + '</div>'
+      + '<div class="gm-field"><label>Article Body (HTML allowed - b, i, h3, ul, p)</label><textarea id="gmAdminArticleBody" rows="10" placeholder="Write the article here..."></textarea></div>'
+      + '<div class="gm-article-preview gm-hidden" id="gmAdminArticlePreview"></div>'
+      + '<div class="gm-action-row" style="margin-top:12px"><button class="gm-action gm-primary" type="button" onclick="gmSaveServiceArticle()">Save Article</button></div>'
+      + '<div class="gm-inline-status" id="gmAdminArticleStatus"></div>';
+    panel.appendChild(wrap);
+  }
+  window.gmArticleFormat = function(tag){
+    var ta=document.getElementById('gmAdminArticleBody'); if(!ta) return;
+    var s=ta.selectionStart||0, e=ta.selectionEnd||0, v=ta.value||'';
+    var sel = v.slice(s,e) || 'Your text';
+    var rep = '';
+    if(tag==='b') rep = '<b>' + sel + '</b>';
+    else if(tag==='i') rep = '<i>' + sel + '</i>';
+    else if(tag==='h3') rep = '\n<h3>' + sel + '</h3>\n';
+    else if(tag==='ul') rep = '\n<ul>\n<li>' + sel + '</li>\n</ul>\n';
+    ta.value = v.slice(0,s) + rep + v.slice(e);
+    ta.focus();
+  };
+  window.gmArticlePreview = function(){
+    var ta=document.getElementById('gmAdminArticleBody');
+    var pv=document.getElementById('gmAdminArticlePreview');
+    var title=document.getElementById('gmAdminArticleTitle');
+    if(!ta||!pv) return;
+    pv.classList.remove('gm-hidden');
+    var font=document.getElementById('gmAdminArticleFont');
+    pv.style.fontFamily = ARTICLE_FONTS[font?font.value:'Outfit'] || 'inherit';
+    pv.innerHTML = '<h3 style="margin:0 0 10px">' + esc(title?title.value:'') + '</h3>' + ta.value;
+  };
+  window.gmSaveServiceArticle = async function(){
+    var st=document.getElementById('gmAdminArticleStatus');
+    if(st) st.textContent='Saving...';
+    var title = val('gmAdminArticleTitle');
+    var font = val('gmAdminArticleFont') || 'Outfit';
+    var bodyEl=document.getElementById('gmAdminArticleBody');
+    var bodyHtml = bodyEl? bodyEl.value : '';
+    if(!title && !bodyHtml){ if(st) st.textContent='Write a title or body first.'; return; }
+    bodyHtml = String(bodyHtml).replace(/<script[\\s\\S]*?<\\/script>/gi, '');
+    try{
+      var mod = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js');
+      var db = mod.getDatabase();
+      await mod.update(mod.ref(db, 'siteSettings'), { serviceArticle: { title: title, bodyHtml: bodyHtml, font: font, updatedAt: Date.now() } });
+      if(st) st.textContent='Article saved - it is now live above Services.';
+      window.gmRenderServiceArticle({title:title, bodyHtml: bodyHtml, font: font});
+    }catch(e){
+      if(st) st.textContent='Could not save: ' + (e && e.message ? e.message : e);
+    }
+  };
+  setInterval(function(){ try{ gmInjectArticleEditor(); }catch(e){} }, 2500);
+})();
+</script>
+
 </body>
 
 
