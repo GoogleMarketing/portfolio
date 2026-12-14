@@ -22,13 +22,14 @@ import time
 import uuid
 import re
 import logging
-from datetime import datetime
+import html as _html
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
 import tempfile
 
 import httpx
 import requests
-from fastapi import FastAPI, Request, HTTPException, Header, Depends
+from fastapi import FastAPI, Request, HTTPException, Header, Depends, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -73,6 +74,69 @@ TELEGRAM_FILE_BASE = f"https://api.telegram.org/file/bot{TELEGRAM_BOT_TOKEN}" if
 
 # Pending replies: admin_telegram_chat_id -> target_client_chat_id
 pending_replies: Dict[str, Dict[str, Any]] = {}
+# FIX: pending replies expire - a stale entry used to forward a much later
+# "hi" to the wrong client, and a Render restart used to lose it silently.
+PENDING_REPLY_TTL = 600  # 10 minutes
+
+
+def tg_esc(value) -> str:
+    """Escape user-controlled text for Telegram parse_mode=HTML.
+
+    This is the #1 fix in this file. Previously names, e-mails, chat text,
+    order details and review text were interpolated raw into <b>/<code>
+    messages. Any '<', '>' or '&' (e.g. 'A & B', 'a < b', a link with
+    '?a=1&b=2', '<3') made Telegram return 'can't parse entities', the
+    bridge returned HTTP 500, and the webhook returned 500 so Telegram
+    retried and duplicated the message. Always escape user text."""
+    if value is None:
+        return ""
+    return _html.escape(str(value), quote=False)
+
+
+def _pending_get(chat_id: str):
+    p = pending_replies.get(chat_id)
+    if not p:
+        return None
+    if time.time() - float(p.get("ts", 0)) > PENDING_REPLY_TTL:
+        pending_replies.pop(chat_id, None)
+        return None
+    return p
+
+
+def _pending_set(chat_id: str, target: str):
+    pending_replies[chat_id] = {"target": target, "ts": time.time()}
+
+
+def _pending_clear(chat_id: str):
+    pending_replies.pop(chat_id, None)
+
+
+def _safe_send_telegram(chat_id: str, text: str):
+    """Best-effort Telegram send for background tasks - never raises."""
+    try:
+        send_telegram_message(chat_id, text)
+    except Exception as e:
+        logger.warning(f"background telegram failed: {e}")
+
+
+def db_get(path: str):
+    ref = get_db_ref(path)
+    return ref.get() if ref is not None else None
+
+
+def db_push(path: str, data):
+    ref = get_db_ref(path)
+    return ref.push(data) if ref is not None else None
+
+
+def db_update(path: str, data):
+    ref = get_db_ref(path)
+    return ref.update(data) if ref is not None else None
+
+
+def db_set(path: str, data):
+    ref = get_db_ref(path)
+    return ref.set(data) if ref is not None else None
 
 # App - MUST be defined BEFORE any @app.post / @app.get below, otherwise Render crashes with "name 'app' is not defined"
 app = FastAPI(title="Google Marketing Portfolio - Updated Bot", version="3.0.0")
@@ -95,7 +159,7 @@ class VisitIn(BaseModel):
     timestamp: Optional[str] = ""
 
 @app.post("/api/visit")
-async def api_visit(payload: VisitIn):
+async def api_visit(payload: VisitIn, background_tasks: BackgroundTasks):
     # Only consented visits are accepted. No personal details are read or stored here.
     if not payload.consent:
         return {"ok": False, "reason": "consent_required"}
@@ -106,13 +170,16 @@ async def api_visit(payload: VisitIn):
             from_val = payload.referrerDomain or 'direct'
             tz_val = payload.timezone or '-'
             lang_val = payload.language or '-'
-            time_val = payload.timestamp or datetime.utcnow().isoformat()
-            text = 'Visit counted (allowed)' + chr(10) + 'Page: ' + page_val + chr(10) + 'From: ' + from_val + chr(10) + 'Timezone: ' + tz_val + ' / Lang: ' + lang_val + chr(10) + 'Time: ' + time_val
-            # Do not block the response on Telegram
+            time_val = payload.timestamp or datetime.now(timezone.utc).isoformat()
+            text = 'Visit counted (allowed)' + chr(10) + 'Page: ' + tg_esc(page_val) + chr(10) + 'From: ' + tg_esc(from_val) + chr(10) + 'Timezone: ' + tg_esc(tz_val) + ' / Lang: ' + tg_esc(lang_val) + chr(10) + 'Time: ' + tg_esc(time_val)
+            # FIX: never block the /api/visit response on Telegram.
+            # Previously a slow Telegram call blocked the event loop and
+            # the visit request could time out.
+            background_tasks.add_task(_safe_send_telegram, TELEGRAM_CHAT_ID, text)
             try:
-                send_telegram_message(TELEGRAM_CHAT_ID, text)
+                db_push("siteVisits", {"timezone": tz_val, "referrerDomain": from_val, "page": page_val, "language": lang_val, "createdAt": int(time.time() * 1000)})
             except Exception as e:
-                logger.warning(f"visit telegram failed: {e}")
+                logger.warning(f"visit firebase save failed: {e}")
     except Exception as e:
         logger.warning(f"visit handler: {e}")
     return {"ok": True}
@@ -146,21 +213,20 @@ async def api_home_form(payload: HomeFormIn):
     # Build clean Telegram message (prefer client-provided text if present, else build)
     if payload.text and payload.text.strip():
         telegram_text = payload.text.strip()
-        # Escape HTML for safe send (client text is plain, we send as plain via HTML escaping in helper)
-        # send_telegram_message uses parse_mode HTML, so strip tags
-        telegram_text = telegram_text.replace("<", "").replace(">", "")
-        telegram_text = "<b>New Service Request (Home Form)</b>\n" + telegram_text.replace("New Service Request (Home Form)", "").strip()
+        # FIX: escape, don't strip. Stripping '<'/'>' destroyed user
+        # content and left bare '&' which still broke Telegram HTML parsing.
+        telegram_text = "<b>New Service Request (Home Form)</b>\n" + tg_esc(telegram_text.replace("New Service Request (Home Form)", "").strip())
     else:
         telegram_text = (
             "<b>New Service Request (Home Form)</b>\n"
-            f"<b>App Name:</b> {payload.appName}\n"
-            f"<b>App ID:</b> {payload.appId}\n"
-            f"<b>Required Feedbacks:</b> {payload.feedbackCount or '-'}\n"
-            f"<b>Target Countries:</b> {payload.countries or '-'}\n"
-            f"<b>Client Contact ({payload.contactMethod}):</b> {payload.contact}\n"
-            f"<b>App Features:</b> {payload.features or '-'}\n"
-            f"<b>Additional Details:</b> {payload.details or '-'}\n"
-            f"<b>Time:</b> {payload.sentAt or datetime.utcnow().isoformat()}"
+            f"<b>App Name:</b> {tg_esc(payload.appName)}\n"
+            f"<b>App ID:</b> {tg_esc(payload.appId)}\n"
+            f"<b>Required Feedbacks:</b> {tg_esc(payload.feedbackCount or '-')}\n"
+            f"<b>Target Countries:</b> {tg_esc(payload.countries or '-')}\n"
+            f"<b>Client Contact ({tg_esc(payload.contactMethod)}):</b> {tg_esc(payload.contact)}\n"
+            f"<b>App Features:</b> {tg_esc(payload.features or '-')}\n"
+            f"<b>Additional Details:</b> {tg_esc(payload.details or '-')}\n"
+            f"<b>Time:</b> {tg_esc(payload.sentAt or datetime.now(timezone.utc).isoformat())}"
         )
     try:
         result = send_telegram_message(TELEGRAM_CHAT_ID, telegram_text)
@@ -171,7 +237,7 @@ async def api_home_form(payload: HomeFormIn):
     # Store a copy in Firebase for admin history (no personal data beyond what client sent)
     if db_available:
         try:
-            get_db_ref("siteHomeForms").push({
+            db_push("siteHomeForms", {
                 "appName": payload.appName,
                 "appId": payload.appId,
                 "feedbackCount": payload.feedbackCount,
@@ -272,19 +338,47 @@ def telegram_api_call(method: str, payload: Dict[str, Any], files: Optional[Dict
         logger.error(f"Telegram request {method} failed: {e}")
         raise HTTPException(status_code=502, detail=str(e))
 
+def _plain_text(text: str) -> str:
+    return re.sub(r"<[^>]+>", "", text or "")
+
+
 def send_telegram_message(chat_id: str, text: str, parse_mode: str = "HTML", reply_markup: Optional[Dict] = None, reply_to_message_id: Optional[int] = None):
     payload = {"chat_id": chat_id, "text": text, "parse_mode": parse_mode, "disable_web_page_preview": True}
     if reply_markup:
         payload["reply_markup"] = reply_markup
     if reply_to_message_id:
         payload["reply_to_message_id"] = reply_to_message_id
-    return telegram_api_call("sendMessage", payload)
+    try:
+        return telegram_api_call("sendMessage", payload)
+    except Exception as e:
+        # FIX: safety net. If anything still breaks HTML parsing, resend
+        # as plain text instead of returning 500 (which made Telegram
+        # retry the webhook and duplicate the message).
+        msg = str(e or "").lower()
+        if parse_mode == "HTML" and ("parse" in msg or "entity" in msg or "tag" in msg):
+            logger.warning(f"Telegram HTML parse failed, retrying as plain text: {e}")
+            payload2 = {"chat_id": chat_id, "text": _plain_text(text), "disable_web_page_preview": True}
+            if reply_markup:
+                payload2["reply_markup"] = reply_markup
+            if reply_to_message_id:
+                payload2["reply_to_message_id"] = reply_to_message_id
+            return telegram_api_call("sendMessage", payload2)
+        raise
 
 def send_telegram_photo(chat_id: str, photo_url_or_id: str, caption: str = "", parse_mode: str = "HTML", reply_markup: Optional[Dict] = None):
     payload = {"chat_id": chat_id, "photo": photo_url_or_id, "caption": caption[:1024], "parse_mode": parse_mode}
     if reply_markup:
         payload["reply_markup"] = reply_markup
-    return telegram_api_call("sendPhoto", payload)
+    try:
+        return telegram_api_call("sendPhoto", payload)
+    except Exception as e:
+        msg = str(e or "").lower()
+        if parse_mode == "HTML" and ("parse" in msg or "entity" in msg or "tag" in msg):
+            payload2 = {"chat_id": chat_id, "photo": photo_url_or_id, "caption": _plain_text(caption)[:1024]}
+            if reply_markup:
+                payload2["reply_markup"] = reply_markup
+            return telegram_api_call("sendPhoto", payload2)
+        raise
 
 def send_telegram_photo_bytes(chat_id: str, image_bytes: bytes, filename: str = "image.jpg", caption: str = "", reply_markup: Optional[Dict] = None):
     url = f"{TELEGRAM_API_BASE}/sendPhoto"
@@ -306,6 +400,18 @@ def send_telegram_document(chat_id: str, file_path: str, filename: str, caption:
         resp = requests.post(url, data=data, files=files, timeout=60)
         result = resp.json()
         if not result.get("ok"):
+            desc = str(result.get("description") or "").lower()
+            if "parse" in desc or "entity" in desc:
+                # Retry caption as plain text
+                data2 = {"chat_id": chat_id, "caption": _plain_text(caption)[:1024]}
+                with open(file_path, 'rb') as f2:
+                    files2 = {"document": (filename, f2)}
+                    resp2 = requests.post(url, data=data2, files=files2, timeout=60)
+                    result2 = resp2.json()
+                    if not result2.get("ok"):
+                        logger.error(f"sendDocument retry failed: {result2}")
+                        raise Exception(result2.get("description"))
+                    return result2
             logger.error(f"sendDocument failed: {result}")
             raise Exception(result.get("description"))
         return result
@@ -388,7 +494,7 @@ def build_copy_keyboard(chat_id: str):
     }
 
 def get_welcome_message(name: str):
-    return f"""🎉 <b>Welcome to Google Marketing, {name}!</b>
+    return f"""🎉 <b>Welcome to Google Marketing, {tg_esc(name)}!</b>
 
 Thanks for creating your account. We're excited to work with you.
 
@@ -411,7 +517,7 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
         raise HTTPException(status_code=400, detail="Invalid JSON")
     event = body.get("event")
     payload = body.get("payload", {})
-    sent_at = body.get("sentAt") or datetime.utcnow().isoformat()
+    sent_at = body.get("sentAt") or datetime.now(timezone.utc).isoformat()
 
     if not event:
         raise HTTPException(status_code=400, detail="Missing event")
@@ -419,7 +525,14 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
     token = extract_bearer_token(authorization)
     user_info = None
     if token:
+        # FIX: previously the token was verified but the result was
+        # ignored, so a forged/expired token was silently accepted.
+        # Now a PRESENT but invalid token is rejected. No token at all
+        # is still allowed (guest chat), matching the frontend which
+        # sends without a token when the user is not signed in yet.
         user_info = verify_firebase_token(token)
+        if user_info is None:
+            raise HTTPException(status_code=401, detail="Invalid Firebase token")
 
     if not TELEGRAM_CHAT_ID:
         return {"ok": True, "warning": "TELEGRAM_CHAT_ID not configured"}
@@ -435,11 +548,11 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
             # 1. Notify admin - CLEAN format
             admin_text = (
                 f"<b>👤 New Account</b>\n"
-                f"<b>Name:</b> {name}\n"
-                f"<b>Email:</b> {email}\n"
-                f"<b>Chat ID:</b> <code>{chat_id}</code>\n"
-                f"<b>UID:</b> <code>{uid}</code>\n"
-                f"<b>Time:</b> {sent_at}"
+                f"<b>Name:</b> {tg_esc(name)}\n"
+                f"<b>Email:</b> {tg_esc(email)}\n"
+                f"<b>Chat ID:</b> <code>{tg_esc(chat_id)}</code>\n"
+                f"<b>UID:</b> <code>{tg_esc(uid)}</code>\n"
+                f"<b>Time:</b> {tg_esc(sent_at)}"
             )
             keyboard = build_copy_keyboard(chat_id)
             result = send_telegram_message(TELEGRAM_CHAT_ID, admin_text, reply_markup=keyboard)
@@ -458,8 +571,8 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
                         "createdAtServer": {".sv": "timestamp"},
                         "type": "welcome_auto"
                     }
-                    get_db_ref(f"chats/{chat_id}/messages").push(msg_data)
-                    get_db_ref(f"chatMetadata/{chat_id}").update({
+                    db_push(f"chats/{chat_id}/messages", msg_data)
+                    db_update(f"chatMetadata/{chat_id}", {
                         "lastMessage": "Welcome message sent",
                         "lastSender": "admin",
                         "updatedAt": int(time.time() * 1000),
@@ -481,14 +594,15 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
             image_url = payload.get("imageUrl", "") or payload.get("image_url", "")
             uid = payload.get("uid", "")
 
-            # Clean notification - ONLY name + chat ID + short preview
-            safe_preview = text_content[:120].replace("<", "").replace(">", "") if text_content else ("📷 Image" if image_url else "New message")
+            # FIX: escape instead of stripping. Stripping '<'/'>' left
+            # bare '&' which still broke Telegram HTML parsing.
+            safe_preview = tg_esc(text_content[:120]) if text_content else ("📷 Image" if image_url else "New message")
             service_name = payload.get("serviceName") or payload.get("service") or payload.get("pendingChatService") or ""
             if service_name:
-                safe_preview = f"[Order: {str(service_name)[:80]}] " + safe_preview
+                safe_preview = f"[Order: {tg_esc(str(service_name)[:80])}] " + safe_preview
             telegram_text = (
-                f"💬 <b>Chat</b> | <b>{name}</b>\n"
-                f"<b>Chat ID:</b> <code>{chat_id}</code>\n"
+                f"💬 <b>Chat</b> | <b>{tg_esc(name)}</b>\n"
+                f"<b>Chat ID:</b> <code>{tg_esc(chat_id)}</code>\n"
                 f"💭 {safe_preview}"
             )
             keyboard = build_copy_keyboard(chat_id)
@@ -502,14 +616,14 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
                         img_bytes = requests.get(image_url, timeout=15).content
                         result = send_telegram_photo_bytes(TELEGRAM_CHAT_ID, img_bytes, caption=caption, reply_markup=keyboard)
                     except Exception:
-                        result = send_telegram_message(TELEGRAM_CHAT_ID, telegram_text + f"\nImage: {image_url}", reply_markup=keyboard)
+                        result = send_telegram_message(TELEGRAM_CHAT_ID, telegram_text + f"\nImage: {tg_esc(image_url)}", reply_markup=keyboard)
             else:
                 result = send_telegram_message(TELEGRAM_CHAT_ID, telegram_text, reply_markup=keyboard)
 
             tg_msg_id = result.get("result", {}).get("message_id")
             if tg_msg_id and db_available:
                 try:
-                    get_db_ref(f"telegram_message_map/{tg_msg_id}").set({
+                    db_set(f"telegram_message_map/{tg_msg_id}", {
                         "chatId": chat_id, "uid": uid, "createdAt": int(time.time()*1000), "type": "chat_message"
                     })
                 except Exception:
@@ -530,8 +644,8 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
                         "createdAtServer": {".sv": "timestamp"},
                         "type": "contact_auto_reply",
                     }
-                    get_db_ref(f"chats/{chat_id}/messages").push(_auto)
-                    get_db_ref(f"chatMetadata/{chat_id}").update({
+                    db_push(f"chats/{chat_id}/messages", _auto)
+                    db_update(f"chatMetadata/{chat_id}", {
                         "lastMessage": "Contact info sent automatically",
                         "lastSender": "admin",
                         "updatedAt": int(time.time() * 1000),
@@ -544,24 +658,71 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
         elif event in ("new_order", "order_created"):
             order_id = payload.get("orderId") or f"ORD-{int(time.time())}"
             service_name = payload.get("serviceName") or "Service"
-            quantity = payload.get("quantity", "")
+            # FIX: the two frontend order flows used different field
+            # names (quantity vs qty, customerName vs name, unitPrice
+            # vs price). Accept both, so the admin message no longer
+            # shows an empty quantity / 'Client' for chat orders.
+            quantity = payload.get("quantity") or payload.get("qty") or payload.get("count") or ""
             total = payload.get("total", "")
-            customer_name = payload.get("name") or "Client"
-            contact = payload.get("contact") or ""
+            if total in ("", None) and payload.get("price") is not None:
+                try:
+                    total = float(payload.get("price") or 0) * float(quantity or 0)
+                except Exception:
+                    total = ""
+            customer_name = payload.get("name") or payload.get("customerName") or payload.get("customer_name") or "Client"
+            contact = payload.get("contact") or payload.get("customerEmail") or ""
             uid = payload.get("uid", "")
-            chat_id = payload.get("chatId") or f"user_{uid}"
+            chat_id = payload.get("chatId") or payload.get("chat_id") or (f"user_{uid}" if uid else "unknown")
 
             text = (
-                f"<b>🛒 New Order</b> | <b>{customer_name}</b>\n"
-                f"<b>Chat ID:</b> <code>{chat_id}</code>\n"
-                f"<b>Order:</b> <code>{order_id}</code> | {service_name} x{quantity} ${total}"
+                f"<b>🛒 New Order</b> | <b>{tg_esc(customer_name)}</b>\n"
+                f"<b>Chat ID:</b> <code>{tg_esc(chat_id)}</code>\n"
+                f"<b>Order:</b> <code>{tg_esc(order_id)}</code> | {tg_esc(service_name)} x{tg_esc(quantity)} ${tg_esc(total)}"
             )
             keyboard = build_copy_keyboard(chat_id)
             result = send_telegram_message(TELEGRAM_CHAT_ID, text, reply_markup=keyboard)
             return {"ok": True, "order_id": order_id}
 
+        elif event == "new_review":
+            # FIX: this event had NO handler. It fell into the generic
+            # branch where unescaped review text broke Telegram parsing,
+            # so the admin was never notified of new reviews.
+            review_id = payload.get("reviewId") or payload.get("id") or ""
+            service_name = payload.get("serviceName") or "Service"
+            rating = payload.get("rating", "")
+            title = payload.get("title") or ""
+            review_text = payload.get("text") or ""
+            uid = payload.get("uid", "")
+            chat_id = payload.get("chatId") or payload.get("chat_id") or (f"user_{uid}" if uid else "unknown")
+            text = (
+                f"<b>⭐ New Review</b> | {tg_esc(service_name)}\n"
+                f"<b>Chat ID:</b> <code>{tg_esc(chat_id)}</code>\n"
+                f"<b>Rating:</b> {tg_esc(rating)}/5\n"
+                f"<b>Title:</b> {tg_esc(title)}\n"
+                f"<b>Review:</b> {tg_esc(str(review_text)[:800])}"
+            )
+            keyboard = build_copy_keyboard(chat_id) if chat_id != "unknown" else None
+            result = send_telegram_message(TELEGRAM_CHAT_ID, text, reply_markup=keyboard)
+            return {"ok": True, "review_id": review_id}
+
+        elif event == "order_status_updated":
+            # FIX: same missing-handler bug as new_review.
+            order_id = payload.get("orderId") or payload.get("id") or ""
+            status = payload.get("status") or ""
+            uid = payload.get("uid", "")
+            chat_id = payload.get("chatId") or payload.get("chat_id") or (f"user_{uid}" if uid else "unknown")
+            text = (
+                f"<b>📦 Order Status Updated</b>\n"
+                f"<b>Order:</b> <code>{tg_esc(order_id)}</code>\n"
+                f"<b>Status:</b> {tg_esc(status)}\n"
+                f"<b>Chat ID:</b> <code>{tg_esc(chat_id)}</code>"
+            )
+            keyboard = build_copy_keyboard(chat_id) if chat_id != "unknown" else None
+            result = send_telegram_message(TELEGRAM_CHAT_ID, text, reply_markup=keyboard)
+            return {"ok": True, "order_id": order_id}
+
         else:
-            text = f"<b>🔔 {event}</b>\n<pre>{json.dumps(payload, indent=2)[:2000]}</pre>"
+            text = f"<b>🔔 {tg_esc(event)}</b>\n<pre>{tg_esc(json.dumps(payload, indent=2)[:2000])}</pre>"
             result = send_telegram_message(TELEGRAM_CHAT_ID, text)
             return {"ok": True}
 
@@ -571,14 +732,89 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
         logger.error(f"Bridge {event} failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
+@app.get("/api/public/catalog")
+async def public_catalog():
+    """FIX: the frontend calls this endpoint to load services + reviews,
+    but it NEVER existed - every call returned 404, so the service list,
+    order picker and review widgets stayed empty."""
+    services_raw = db_get("services") or {}
+    reviews_raw = db_get("reviews") or {}
+    services = []
+    if isinstance(services_raw, dict):
+        for sid, s in services_raw.items():
+            if not isinstance(s, dict):
+                continue
+            if s.get("active") is False:
+                continue
+            services.append({
+                "id": str(sid),
+                "name": s.get("name", "Service"),
+                "description": s.get("description", ""),
+                "price": s.get("price", 0),
+                "icon": s.get("icon", "fas fa-check-circle"),
+                "features": s.get("features") or [],
+                "active": s.get("active", True),
+            })
+    elif isinstance(services_raw, list):
+        services = [s for s in services_raw if isinstance(s, dict) and s.get("active") is not False]
+    reviews = []
+    if isinstance(reviews_raw, dict):
+        for rid, r in reviews_raw.items():
+            if not isinstance(r, dict):
+                continue
+            if r.get("status") not in ("published", "approved", None):
+                # Only published reviews are public. Pending stays hidden.
+                if r.get("status") != "published":
+                    continue
+            reviews.append({
+                "id": str(rid),
+                "serviceId": r.get("serviceId", ""),
+                "serviceName": r.get("serviceName", "Service"),
+                "customerName": r.get("customerName", "Client"),
+                "rating": r.get("rating", 5),
+                "title": r.get("title", ""),
+                "text": r.get("text", ""),
+                "createdAt": r.get("createdAt", 0),
+            })
+    elif isinstance(reviews_raw, list):
+        reviews = [r for r in reviews_raw if isinstance(r, dict) and r.get("status") in ("published", "approved")]
+    return {"ok": True, "services": services, "reviews": reviews}
+
+
+@app.get("/api/config")
+async def public_config():
+    """Public (non-secret) config for the static site - FALLBACK ONLY.
+
+    Main flow: GitHub fills the placeholders in the site from GitHub secrets.
+    This endpoint is only a fallback if GitHub filling failed (placeholder still
+    looks like __...__). It also returns contact info for the contact form.
+    Firebase web apiKey is a public client key (rules, not the key, protect data)."""
+    firebase = {
+        "apiKey": FIREBASE_API_KEY,
+        "authDomain": FIREBASE_AUTH_DOMAIN,
+        "databaseURL": FIREBASE_DATABASE_URL,
+        "projectId": FIREBASE_PROJECT_ID,
+        "storageBucket": FIREBASE_STORAGE_BUCKET,
+        "messagingSenderId": FIREBASE_MESSAGING_SENDER_ID,
+        "appId": FIREBASE_APP_ID,
+    }
+    if not any(firebase.values()):
+        return {"ok": False, "reason": "Firebase env vars not set on server"}
+    return {"ok": True, "firebase": firebase, "imgbbApiKey": IMGBB_API_KEY or "", "contact": {"whatsapp": CONTACT_WHATSAPP, "telegram": CONTACT_TELEGRAM, "email": CONTACT_EMAIL}}
+
+
 @app.post("/api/telegram/webhook")
 async def telegram_webhook(request: Request):
     if not TELEGRAM_BOT_TOKEN:
         raise HTTPException(status_code=500, detail="Bot not configured")
     if BRIDGE_WEBHOOK_SECRET:
+        # FIXED: allow missing secret (old webhook was set before secret existed,
+        # Telegram sends no header for it). Reject ONLY if a secret is present and wrong.
+        # Strict check rejected every real Telegram update, so bot looked dead.
         secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
         if secret and secret != BRIDGE_WEBHOOK_SECRET:
-            logger.warning("Invalid secret")
+            logger.warning("Invalid webhook secret - update rejected")
+            raise HTTPException(status_code=403, detail="Invalid secret")
 
     try:
         update = await request.json()
@@ -610,30 +846,30 @@ async def telegram_webhook(request: Request):
             target = data[5:]
             answer_callback_query(cq_id, f"Copied {target}")
             # Send copy-ready command
-            copy_text = f"<code>/reply {target}</code>\n\n👆 Tap to copy, then paste and send.\nAfter that, send your message/photo/link - it will go to client."
+            copy_text = f"<code>/reply {tg_esc(target)}</code>\n\n👆 Tap to copy, then paste and send.\nAfter that, send your message/photo/link - it will go to client."
             send_telegram_message(chat_id_str, copy_text)
             # Also set pending so next message can be sent directly if admin wants
-            pending_replies[chat_id_str] = {"target": target, "ts": time.time()}
+            _pending_set(chat_id_str, target)
             return {"ok": True, "copy_sent": True}
 
         elif data.startswith("quick:"):
             target = data[6:]
-            pending_replies[chat_id_str] = {"target": target, "ts": time.time()}
+            _pending_set(chat_id_str, target)
             answer_callback_query(cq_id, "Reply mode on")
-            send_telegram_message(chat_id_str, f"✅ <b>Reply mode ON</b> for <code>{target}</code>\n\nNow send your message, photo, link or file. It will be delivered to client instantly.\n\nSend /cancel to cancel.")
+            send_telegram_message(chat_id_str, f"✅ <b>Reply mode ON</b> for <code>{tg_esc(target)}</code>\n\nNow send your message, photo, link or file. It will be delivered to client instantly.\n\nSend /cancel to cancel.")
             return {"ok": True, "quick_reply_set": True}
 
         elif data.startswith("view:"):
             target = data[5:]
             # Fetch client info
-            info_text = f"<b>👤 Client:</b> <code>{target}</code>\n"
+            info_text = f"<b>👤 Client:</b> <code>{tg_esc(target)}</code>\n"
             if db_available:
                 try:
-                    meta = get_db_ref(f"chatMetadata/{target}").get()
+                    meta = db_get(f"chatMetadata/{target}")
                     if meta:
-                        info_text += f"<b>Name:</b> {meta.get('clientName','-')}\n<b>Email:</b> {meta.get('clientEmail','-')}\n<b>Contact:</b> {meta.get('clientContact','-')}\n<b>Last:</b> {meta.get('lastMessage','-')}"
+                        info_text += f"<b>Name:</b> {tg_esc(meta.get('clientName','-'))}\n<b>Email:</b> {tg_esc(meta.get('clientEmail','-'))}\n<b>Contact:</b> {tg_esc(meta.get('clientContact','-'))}\n<b>Last:</b> {tg_esc(meta.get('lastMessage','-'))}"
                 except Exception as e:
-                    info_text += f"Error: {e}"
+                    info_text += f"Error: {tg_esc(e)}"
             answer_callback_query(cq_id, "Client info")
             send_telegram_message(chat_id_str, info_text)
             return {"ok": True}
@@ -670,6 +906,13 @@ async def telegram_webhook(request: Request):
         logger.info(f"Non-admin ignored {from_id}")
         return {"ok": True, "ignored": "not admin"}
 
+    # FIX: sticker / voice / video-note / animation / contact / location
+    # have no text/photo/document. Previously they fell into the pending
+    # branch and created an empty bubble in the client's chat.
+    _has_media = bool(photo or document or text)
+    if not _has_media:
+        return {"ok": True, "ignored": "unsupported message type (sticker/voice/etc.)"}
+
     # Commands
     if text.lower().startswith("/start") or text.lower().startswith("/help"):
         help_text = (
@@ -697,8 +940,8 @@ async def telegram_webhook(request: Request):
         return {"ok": True}
 
     if text.lower().startswith("/cancel"):
-        if chat_id_str in pending_replies:
-            del pending_replies[chat_id_str]
+        if _pending_get(chat_id_str) is not None:
+            _pending_clear(chat_id_str)
             send_telegram_message(chat_id_str, "❌ Reply mode cancelled.")
         else:
             send_telegram_message(chat_id_str, "No pending reply to cancel.")
@@ -734,9 +977,13 @@ async def telegram_webhook(request: Request):
         return {"ok": True}
 
     # Check pending reply
-    if chat_id_str in pending_replies and not text.startswith("/"):
-        pending = pending_replies[chat_id_str]
-        target_chat_id = pending["target"]
+    _pending = _pending_get(chat_id_str)
+    if _pending is not None and not text.startswith("/"):
+        # FIX: expire is handled by _pending_get. Clear BEFORE forwarding
+        # so a Telegram retry (webhook 500) cannot forward the same
+        # message twice to the client.
+        target_chat_id = _pending["target"]
+        _pending_clear(chat_id_str)
         # This message should be forwarded to target_chat_id
         image_url = ""
         if photo:
@@ -767,33 +1014,39 @@ async def telegram_webhook(request: Request):
                     text = f"{text}\n[File: {document.get('file_name')}]"
 
         # Forward to Firebase
-        if db_available:
-            try:
-                msg_data = {
-                    "sender": "admin",
-                    "from": "admin",
-                    "text": text or "",
-                    "html": text or "",
-                    "imageUrl": image_url or "",
-                    "createdAt": int(time.time()*1000),
-                    "createdAtServer": {".sv": "timestamp"},
-                    "type": "admin_reply_pending"
-                }
-                get_db_ref(f"chats/{target_chat_id}/messages").push(msg_data)
-                get_db_ref(f"chatMetadata/{target_chat_id}").update({
-                    "lastMessage": text[:200] if text else "Image",
-                    "lastSender": "admin",
-                    "updatedAt": int(time.time()*1000),
-                    "unreadForUser": 1,
-                    "unreadForAdmin": 0
-                })
-                send_telegram_message(chat_id_str, f"✅ Sent to <code>{target_chat_id}</code>: {text[:300] if text else 'Image'}")
-                del pending_replies[chat_id_str]
-                return {"ok": True, "routed_via_pending": target_chat_id}
-            except Exception as e:
-                logger.error(f"Pending forward failed: {e}")
-                send_telegram_message(chat_id_str, f"❌ Failed: {e}")
-                return {"ok": False}
+        if not db_available:
+            send_telegram_message(chat_id_str, "❌ Firebase DB not available - message was NOT sent.")
+            return {"ok": False}
+        # FIX: empty text + no photo/document = nothing to forward
+        # (this is what created empty bubbles before).
+        if not text and not image_url:
+            send_telegram_message(chat_id_str, "⚠️ Nothing to send - send text, a photo or a file.")
+            return {"ok": True, "ignored": "empty pending message"}
+        try:
+            msg_data = {
+                "sender": "admin",
+                "from": "admin",
+                "text": text or "",
+                "html": text or "",
+                "imageUrl": image_url or "",
+                "createdAt": int(time.time()*1000),
+                "createdAtServer": {".sv": "timestamp"},
+                "type": "admin_reply_pending"
+            }
+            db_push(f"chats/{target_chat_id}/messages", msg_data)
+            db_update(f"chatMetadata/{target_chat_id}", {
+                "lastMessage": text[:200] if text else "Image",
+                "lastSender": "admin",
+                "updatedAt": int(time.time()*1000),
+                "unreadForUser": 1,
+                "unreadForAdmin": 0
+            })
+            send_telegram_message(chat_id_str, f"✅ Sent to <code>{tg_esc(target_chat_id)}</code>: {tg_esc(text[:300]) if text else 'Image'}")
+            return {"ok": True, "routed_via_pending": target_chat_id}
+        except Exception as e:
+            logger.error(f"Pending forward failed: {e}")
+            send_telegram_message(chat_id_str, f"❌ Failed: {tg_esc(e)}")
+            return {"ok": False}
 
     # Parse /reply command
     target_chat_id = None
@@ -808,15 +1061,15 @@ async def telegram_webhook(request: Request):
             admin_reply_text = msg_part.strip()
         else:
             # Only /reply chatId -> enter pending mode
-            pending_replies[chat_id_str] = {"target": target_chat_id, "ts": time.time()}
-            send_telegram_message(chat_id_str, f"✅ <b>Reply mode ON</b> for <code>{target_chat_id}</code>\n\nNow send your message, photo, link or file.\nIt will be delivered exactly as you send it (text/link/image).\n\n/cancel to cancel.")
+            _pending_set(chat_id_str, target_chat_id)
+            send_telegram_message(chat_id_str, f"✅ <b>Reply mode ON</b> for <code>{tg_esc(target_chat_id)}</code>\n\nNow send your message, photo, link or file.\nIt will be delivered exactly as you send it (text/link/image).\n\n/cancel to cancel.")
             return {"ok": True, "pending_set": target_chat_id}
 
     elif reply_to and db_available:
         replied_msg_id = reply_to.get("message_id")
         if replied_msg_id:
             try:
-                mapping = get_db_ref(f"telegram_message_map/{replied_msg_id}").get()
+                mapping = db_get(f"telegram_message_map/{replied_msg_id}")
                 if mapping and mapping.get("chatId"):
                     target_chat_id = mapping["chatId"]
             except Exception:
@@ -841,8 +1094,10 @@ async def telegram_webhook(request: Request):
                     logger.error(f"ImgBB admin photo failed: {e}")
 
     if not target_chat_id:
-        if text and not text.startswith("/"):
-            send_telegram_message(chat_id_str, f"⚠️ No target Chat ID. Use /reply <code>chatId</code> message or tap Copy button on client message.\n\nYour message: {text[:500]}")
+        # FIX: a photo without caption and without a target used to be
+        # silently dropped - the admin got no feedback at all.
+        if (text and not text.startswith("/")) or photo or document:
+            send_telegram_message(chat_id_str, f"⚠️ No target Chat ID. Use /reply <code>chatId</code> message or tap Copy button on client message.\n\nYour message: {tg_esc(text[:500])}")
         return {"ok": True, "no_target": True}
 
     if not db_available:
@@ -861,28 +1116,41 @@ async def telegram_webhook(request: Request):
             "adminUserId": from_id,
         }
         chat_messages_ref = get_db_ref(f"chats/{target_chat_id}/messages")
+        if chat_messages_ref is None:
+            send_telegram_message(chat_id_str, "❌ Firebase DB not available - message was NOT sent.")
+            return {"ok": False}
         new_msg_ref = chat_messages_ref.push(msg_data)
-        get_db_ref(f"chatMetadata/{target_chat_id}").update({
+        db_update(f"chatMetadata/{target_chat_id}", {
             "lastMessage": admin_reply_text[:200] if admin_reply_text else "Image",
             "lastSender": "admin",
             "updatedAt": int(time.time()*1000),
             "unreadForUser": 1,
             "unreadForAdmin": 0
         })
-        confirm_text = f"✅ Sent to <code>{target_chat_id}</code>\n{admin_reply_text[:500]}"
+        confirm_text = f"✅ Sent to <code>{tg_esc(target_chat_id)}</code>\n{tg_esc(admin_reply_text[:500])}"
         send_telegram_message(chat_id_str, confirm_text)
         return {"ok": True, "routed_to": target_chat_id}
     except Exception as e:
         logger.error(f"Route failed: {e}", exc_info=True)
-        send_telegram_message(chat_id_str, f"❌ Failed to send to <code>{target_chat_id}</code>: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        # FIX: do NOT raise HTTPException 500 here. A 500 makes Telegram
+        # retry the webhook, and the retry re-writes the same message
+        # to Firebase - the client got duplicates. The message may
+        # already be in Firebase, so return ok=False without retry.
+        try:
+            send_telegram_message(chat_id_str, f"❌ Failed to send to <code>{tg_esc(target_chat_id)}</code>: {tg_esc(e)}")
+        except Exception:
+            pass
+        return {"ok": False, "error": str(e)}
 
 # Download handlers
 async def handle_stats(admin_chat_id: str):
     try:
-        users = get_db_ref("users").get() if db_available else {}
-        chats_meta = get_db_ref("chatMetadata").get() if db_available else {}
-        orders = get_db_ref("orders").get() if db_available else {}
+        # FIX: get_db_ref() returns None when Firebase is down, and
+        # .get() on None raised AttributeError ('NoneType' has no
+        # attribute 'get') - the admin only saw 'Stats failed'.
+        users = db_get("users") if db_available else {}
+        chats_meta = db_get("chatMetadata") if db_available else {}
+        orders = db_get("orders") if db_available else {}
         text = (
             f"<b>📊 Stats</b>\n"
             f"👥 Users: {len(users) if isinstance(users, dict) else 0}\n"
@@ -891,7 +1159,7 @@ async def handle_stats(admin_chat_id: str):
         )
         send_telegram_message(admin_chat_id, text)
     except Exception as e:
-        send_telegram_message(admin_chat_id, f"Stats failed: {e}")
+        send_telegram_message(admin_chat_id, f"Stats failed: {tg_esc(e)}")
 
 async def handle_list_clients(admin_chat_id: str):
     try:
@@ -908,12 +1176,12 @@ async def handle_list_clients(admin_chat_id: str):
             name = data.get("name", "No name")
             email = data.get("email", "")
             chat_id = f"user_{uid}"
-            text += f"{count+1}. {name} | {email} | <code>{chat_id}</code>\n"
+            text += f"{count+1}. {tg_esc(name)} | {tg_esc(email)} | <code>{tg_esc(chat_id)}</code>\n"
             count += 1
         text += "\nUse /download_user <code>chatId</code> to download single client."
         send_telegram_message(admin_chat_id, text)
     except Exception as e:
-        send_telegram_message(admin_chat_id, f"List failed: {e}")
+        send_telegram_message(admin_chat_id, f"List failed: {tg_esc(e)}")
 
 async def handle_list_chats(admin_chat_id: str):
     try:
@@ -928,20 +1196,22 @@ async def handle_list_chats(admin_chat_id: str):
                 continue
             name = meta.get("clientName", "-")
             last = meta.get("lastMessage", "")[:50]
-            text += f"• <code>{chat_id}</code> | {name} | {last}\n"
+            text += f"• <code>{tg_esc(chat_id)}</code> | {tg_esc(name)} | {tg_esc(last)}\n"
         send_telegram_message(admin_chat_id, text)
     except Exception as e:
-        send_telegram_message(admin_chat_id, f"Chats list failed: {e}")
+        send_telegram_message(admin_chat_id, f"Chats list failed: {tg_esc(e)}")
 
 async def handle_download_all(admin_chat_id: str):
     try:
         send_telegram_message(admin_chat_id, "⏳ Preparing all clients data...")
-        users = get_db_ref("users").get() if get_db_ref("users") else {}
-        chats_meta = get_db_ref("chatMetadata").get() if get_db_ref("chatMetadata") else {}
-        orders = get_db_ref("orders").get() if get_db_ref("orders") else {}
+        # FIX: this called get_db_ref() twice per node and still
+        # crashed with AttributeError when a ref was None.
+        users = db_get("users") or {}
+        chats_meta = db_get("chatMetadata") or {}
+        orders = db_get("orders") or {}
         # For privacy, limit chats messages not included in all download, only metadata
         data = {
-            "exportedAt": datetime.utcnow().isoformat(),
+            "exportedAt": datetime.now(timezone.utc).isoformat(),
             "totalUsers": len(users) if isinstance(users, dict) else 0,
             "totalChats": len(chats_meta) if isinstance(chats_meta, dict) else 0,
             "totalOrders": len(orders) if isinstance(orders, dict) else 0,
@@ -953,36 +1223,43 @@ async def handle_download_all(admin_chat_id: str):
             json.dump(data, f, indent=2, ensure_ascii=False)
             temp_path = f.name
         filename = f"all_clients_{int(time.time())}.json"
-        send_telegram_document(admin_chat_id, temp_path, filename, f"📦 All clients export - {len(users)} users")
-        os.unlink(temp_path)
+        try:
+            send_telegram_document(admin_chat_id, temp_path, filename, f"📦 All clients export - {len(users) if isinstance(users, dict) else 0} users")
+        finally:
+            # FIX: if send failed, os.unlink() was skipped and the
+            # temp file leaked on every failed download.
+            try:
+                os.unlink(temp_path)
+            except Exception:
+                pass
     except Exception as e:
         logger.error(f"Download all failed: {e}")
-        send_telegram_message(admin_chat_id, f"❌ Download all failed: {e}")
+        send_telegram_message(admin_chat_id, f"❌ Download all failed: {tg_esc(e)}")
 
 async def handle_download_user(admin_chat_id: str, target_chat_id: str):
     try:
-        send_telegram_message(admin_chat_id, f"⏳ Preparing data for <code>{target_chat_id}</code>...")
+        send_telegram_message(admin_chat_id, f"⏳ Preparing data for <code>{tg_esc(target_chat_id)}</code>...")
         # Try to get uid from chat_id
         uid = None
         if target_chat_id.startswith("user_"):
             uid = target_chat_id[5:]
-        # Fetch
+        # FIX: .get() on a None ref raised AttributeError here.
         user_data = None
         if uid:
-            user_data = get_db_ref(f"users/{uid}").get()
-        chat_messages = get_db_ref(f"chats/{target_chat_id}/messages").get()
-        chat_meta = get_db_ref(f"chatMetadata/{target_chat_id}").get()
+            user_data = db_get(f"users/{uid}")
+        chat_messages = db_get(f"chats/{target_chat_id}/messages")
+        chat_meta = db_get(f"chatMetadata/{target_chat_id}")
         user_orders = None
         if uid:
             # orders filtered by uid
-            all_orders = get_db_ref("orders").get()
+            all_orders = db_get("orders")
             if isinstance(all_orders, dict):
                 user_orders = {k: v for k, v in all_orders.items() if isinstance(v, dict) and v.get("uid") == uid}
 
         data = {
             "chatId": target_chat_id,
             "uid": uid,
-            "exportedAt": datetime.utcnow().isoformat(),
+            "exportedAt": datetime.now(timezone.utc).isoformat(),
             "user": user_data,
             "chatMetadata": chat_meta,
             "messages": chat_messages,
@@ -992,15 +1269,20 @@ async def handle_download_user(admin_chat_id: str, target_chat_id: str):
             json.dump(data, f, indent=2, ensure_ascii=False)
             temp_path = f.name
         filename = f"client_{target_chat_id}_{int(time.time())}.json"
-        send_telegram_document(admin_chat_id, temp_path, filename, f"👤 Client data - {target_chat_id}")
-        os.unlink(temp_path)
+        try:
+            send_telegram_document(admin_chat_id, temp_path, filename, f"👤 Client data - {tg_esc(target_chat_id)}")
+        finally:
+            try:
+                os.unlink(temp_path)
+            except Exception:
+                pass
     except Exception as e:
         logger.error(f"Download user {target_chat_id} failed: {e}")
-        send_telegram_message(admin_chat_id, f"❌ Download failed for {target_chat_id}: {e}")
+        send_telegram_message(admin_chat_id, f"❌ Download failed for {tg_esc(target_chat_id)}: {tg_esc(e)}")
 
 async def handle_export_csv(admin_chat_id: str):
     try:
-        users = get_db_ref("users").get() if get_db_ref("users") else {}
+        users = db_get("users") or {}
         if not users or not isinstance(users, dict):
             send_telegram_message(admin_chat_id, "No users to export.")
             return
@@ -1021,10 +1303,15 @@ async def handle_export_csv(admin_chat_id: str):
                 ])
             temp_path = f.name
         filename = f"clients_{int(time.time())}.csv"
-        send_telegram_document(admin_chat_id, temp_path, filename, "📊 Clients CSV export")
-        os.unlink(temp_path)
+        try:
+            send_telegram_document(admin_chat_id, temp_path, filename, "📊 Clients CSV export")
+        finally:
+            try:
+                os.unlink(temp_path)
+            except Exception:
+                pass
     except Exception as e:
-        send_telegram_message(admin_chat_id, f"CSV export failed: {e}")
+        send_telegram_message(admin_chat_id, f"CSV export failed: {tg_esc(e)}")
 
 @app.get("/")
 async def root():
@@ -1037,12 +1324,12 @@ async def root():
         "telegram": "configured" if TELEGRAM_BOT_TOKEN else "missing",
         "imgbb": "configured" if IMGBB_API_KEY else "missing",
         "features": ["copy reply command", "pending reply state", "welcome auto", "download all/single", "inline buttons", "callback handling"],
-        "endpoints": ["/health", "/api/bridge", "/api/telegram/webhook", "/api/telegram/set-webhook"]
+        "endpoints": ["/health", "/api/bridge", "/api/telegram/webhook", "/api/telegram/set-webhook", "/api/public/catalog", "/api/config"]
     }
 
 @app.get("/health")
 async def health():
-    return {"ok": True, "timestamp": datetime.utcnow().isoformat(), "firebase": db_available, "telegram": bool(TELEGRAM_BOT_TOKEN), "pending": len(pending_replies)}
+    return {"ok": True, "timestamp": datetime.now(timezone.utc).isoformat(), "firebase": db_available, "telegram": bool(TELEGRAM_BOT_TOKEN), "pending": len(pending_replies)}
 
 @app.api_route("/api/telegram/set-webhook", methods=["GET", "POST"])
 async def set_telegram_webhook(request: Request):
