@@ -2071,6 +2071,28 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
 
 
 <!-- Live chat launcher and window -->
+    <script>
+    // FIX: If the Firebase module fails to load (network / ad-blocker), window.GM is empty and chat button does nothing.
+    // This early fallback makes the button always do something: open the chat window and show Telegram/WhatsApp links.
+    (function(){
+      if (window.GM && window.GM.toggleChat) return;
+      window.GM = window.GM || {};
+      window.GM.toggleChat = function(force){
+        var w = document.getElementById('gmChatWindow');
+        if (!w) return;
+        var shouldOpen = force === true ? true : force === false ? false : w.classList.contains('gm-hidden');
+        w.classList.toggle('gm-hidden', !shouldOpen);
+        if (shouldOpen) {
+          var note = document.getElementById('gmChatConfigNote');
+          if (note) { note.textContent = 'Live chat is loading. If it does not open, tap Telegram or WhatsApp below - we reply within minutes.'; note.classList.remove('gm-hidden'); }
+        }
+      };
+      window.GM.openProfile = window.GM.openProfile || function(){ var p=document.getElementById('gmAuthOverlay'); if(p) p.classList.remove('gm-hidden'); };
+      window.GM.formatChat = window.GM.formatChat || function(){};
+      window.GM.addChatLink = window.GM.addChatLink || function(){};
+      window.GM.sendChatMessage = window.GM.sendChatMessage || function(){ alert('Live chat is still loading. Please use Telegram or WhatsApp for now - links are in Contact section.'); };
+    })();
+    </script>
     <button type="button" class="gm-chat-launcher" id="gmChatLauncher" aria-label="Open live chat" onclick="GM.toggleChat()">
         <i class="fas fa-comments"></i><span class="gm-chat-badge" id="gmChatBadge">!</span>
     </button>
@@ -3074,18 +3096,28 @@ body.gm-workspace-open .gm-chat-launcher, body.gm-admin-open .gm-chat-launcher{z
         }
         function copyText(value) { if(navigator.clipboard?.writeText)navigator.clipboard.writeText(value).then(()=>alert('Copied: '+value)).catch(()=>prompt('Copy this ID:',value));else prompt('Copy this ID:',value); }
         async function init() {
-          // FIXED: GitHub already fills the placeholders above from GitHub secrets.
-          // Backend /api/config is ONLY a fallback if GitHub filling failed (placeholder still __...__).
-          // Never override real keys from GitHub with backend keys - they can diverge and break login.
+          // FIXED: GitHub fills placeholders. Backend is ONLY fallback, and ONLY non-empty values are merged (empty backend keys must not erase good GitHub keys).
+          // Contact is fetched SEPARATELY and ALWAYS, even when Firebase is fine, so WhatsApp/Telegram/Email always stay up to date.
           try {
-            const needFallback = String(firebaseConfig.apiKey || '').startsWith('__') || String(firebaseConfig.projectId || '').startsWith('__');
+            // 1) Contact - always, separately, never depends on Firebase
+            try {
+              const cRes = await fetch(window.GM_BACKEND_BASE + '/api/contact');
+              const cJ = await cRes.json().catch(() => ({}));
+              if (cJ && cJ.ok && cJ.contact) window.GM_CONTACT_INFO = cJ.contact;
+            } catch (e) { /* contact fetch is best-effort, hardcoded fallback stays */ }
+            // 2) Firebase fallback - only if ANY of the 7 keys is still a placeholder (not just 2 keys)
+            const needFallback = ['apiKey','authDomain','databaseURL','projectId','storageBucket','messagingSenderId','appId'].some(k => String(firebaseConfig[k] || '').startsWith('__'));
             if (needFallback) {
               const cfgRes = await fetch(window.GM_BACKEND_BASE + '/api/config');
               const cfg = await cfgRes.json().catch(() => ({}));
-              if (cfg && cfg.ok && cfg.firebase && cfg.firebase.apiKey && !String(cfg.firebase.apiKey).startsWith('__')) {
-                Object.assign(firebaseConfig, cfg.firebase);
+              if (cfg && cfg.firebase) {
+                // Only copy keys that are non-empty and not placeholders
+                Object.keys(cfg.firebase).forEach(k => {
+                  const v = cfg.firebase[k];
+                  if (v && !String(v).startsWith('__')) firebaseConfig[k] = v;
+                });
               }
-              if (cfg && cfg.imgbbApiKey && String(GM_IMGBB_API_KEY || '').startsWith('__')) GM_IMGBB_API_KEY = cfg.imgbbApiKey;
+              if (cfg && cfg.imgbbApiKey && !String(cfg.imgbbApiKey).startsWith('__') && String(GM_IMGBB_API_KEY || '').startsWith('__')) GM_IMGBB_API_KEY = cfg.imgbbApiKey;
               if (cfg && cfg.contact) window.GM_CONTACT_INFO = cfg.contact;
             }
           } catch (e) { console.warn('Backend /api/config unavailable, using built-in Firebase config:', e); }
@@ -4772,10 +4804,14 @@ section[id], div[id]{ scroll-margin-top:96px !important; }
   }
   function getContactDest(){
     var c = window.GM_CONTACT_INFO || {};
-    // Backend contact (from /api/config fallback) wins if present, else hardcoded fallback.
-    // Hardcoded values match backend defaults, so both stay in sync.
-    var wa = c.whatsapp ? String(c.whatsapp).replace(/[^0-9]/g,'') : '8801647323233';
-    var tg = c.telegram ? String(c.telegram).replace(/^@/,'') : 'DirectorShakil';
+    var rawWa = c.whatsapp ? String(c.whatsapp).replace(/[^0-9]/g,'') : '8801647323233';
+    // FIX: WhatsApp needs 880 + number. If user saved 016... (11 digits, starts with 0), replace 0 with 880. If 10 digits, add 880.
+    var wa = rawWa;
+    if (wa.length === 11 && wa.charAt(0) === '0') wa = '880' + wa.slice(1);
+    else if (wa.length === 10) wa = '880' + wa;
+    else if (wa.length === 13 && wa.indexOf('880') === 0) wa = wa;
+    else if (wa.length === 11 && wa.indexOf('880') !== 0) wa = '880' + wa.slice(1);
+    var tg = c.telegram ? String(c.telegram).replace(/^@/,'').replace(/[^A-Za-z0-9_]/g,'') : 'DirectorShakil';
     var em = c.email || 'afshakil279@gmail.com';
     return { whatsappNumber: wa, telegramUser: tg, email: em };
   }
@@ -4801,9 +4837,27 @@ section[id], div[id]{ scroll-margin-top:96px !important; }
       setStatus('gmHomeFormStatus', 'Sent! We received it in Telegram chat and will contact you on ' + d.method + ' - ' + d.contact, true);
       ['gmHomeAppName','gmHomeAppId','gmHomeFeedbackCount','gmHomeCountries','gmHomeFeatures','gmHomeDetails'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
     } else {
+      // FIX: window.open after await fetch is blocked by popup blocker, so clients saw nothing happen. Now we show a button they tap.
       var dest = getContactDest();
-      setStatus('gmHomeFormStatus', 'Backend was busy - opening Telegram send box as fallback. Press Send there.', false);
-      try{ window.open('https://t.me/' + dest.telegramUser + '?text=' + encodeURIComponent(text), '_blank'); }catch(e){}
+      var st = document.getElementById('gmHomeFormStatus');
+      if (st) {
+        st.innerHTML = '';
+        var msg = document.createElement('div');
+        msg.textContent = 'Backend was busy. Tap the button below to send via Telegram - press Send there.';
+        msg.style.marginBottom = '10px';
+        var btn2 = document.createElement('a');
+        btn2.href = 'https://t.me/' + dest.telegramUser + '?text=' + encodeURIComponent(text);
+        btn2.target = '_blank';
+        btn2.rel = 'noopener';
+        btn2.textContent = 'Open Telegram Send Box';
+        btn2.style.cssText = 'display:inline-block;background:#229ED9;color:#fff;padding:12px 18px;border-radius:10px;font-weight:700;text-decoration:none;';
+        st.appendChild(msg);
+        st.appendChild(btn2);
+        // Also copy text so they can paste if Telegram does not open
+        try { if (navigator.clipboard) navigator.clipboard.writeText(text); } catch(e){}
+      } else {
+        setStatus('gmHomeFormStatus', 'Backend was busy - please try again or contact us on WhatsApp.', false);
+      }
     }
     if(btn) btn.disabled = false;
   };
@@ -4852,8 +4906,16 @@ section[id], div[id]{ scroll-margin-top:96px !important; }
       } else if(platform==='telegram'){
         window.open('https://t.me/' + dest.telegramUser + '?text=' + encodeURIComponent(text), '_blank');
       } else {
+        // FIX: mailto with very long text (7 fields) breaks in many phones. If text is too long, shorten it and tell user to paste full details.
+        var fullText = text;
+        var bodyText = fullText;
+        if (fullText.length > 1200) {
+          bodyText = fullText.slice(0, 1100) + '\n\n[Full details copied - please paste below if needed]';
+          try { if (navigator.clipboard) navigator.clipboard.writeText(fullText); } catch(e){}
+          setStatus('gmContactFormStatus', 'Email box opening with short version. Full details copied - paste them in the email if needed.', false);
+        }
         var subject = encodeURIComponent('New Service Request - Google Marketing');
-        window.open('mailto:' + dest.email + '?subject=' + subject + '&body=' + encodeURIComponent(text), '_blank');
+        window.location.href = 'mailto:' + dest.email + '?subject=' + subject + '&body=' + encodeURIComponent(bodyText);
       }
     }catch(e){}
     setTimeout(function(){ setStatus('gmContactFormStatus', label + ' send box opened. Press Send there - it will come to us on ' + label + '.', true); }, 600);
