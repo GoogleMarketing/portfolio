@@ -50,7 +50,8 @@ jobs:
           with open("index.html","r",encoding="utf-8") as f:
             content = f.read()
           for k,v in replacements.items():
-            content = content.replace(k, v)
+            if v:
+              content = content.replace(k, v)
           # Also replace hardcoded default bridge url if custom provided
           custom_bridge = os.environ.get("TELEGRAM_BRIDGE_URL")
           if custom_bridge and custom_bridge != "https://portfolio-live-chat-bot.onrender.com/api/bridge":
