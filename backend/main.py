@@ -55,6 +55,17 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 BOT_ADMIN_ID = os.getenv("BOT_ADMIN_ID", "")
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "afshakil279@gmail.com")
+# Contact info for auto-reply in Live Chat (bot sends this only when client asks). Not shown on site.
+CONTACT_WHATSAPP = os.getenv("CONTACT_WHATSAPP", "+8801647323233")
+CONTACT_TELEGRAM = os.getenv("CONTACT_TELEGRAM", "@DirectorShakil")
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "afshakil279@gmail.com")
+CONTACT_INFO_TEXT = (
+    "Here is our contact info:\n"
+    f"WhatsApp: {CONTACT_WHATSAPP}\n"
+    f"Telegram: {CONTACT_TELEGRAM}\n"
+    f"Email: {CONTACT_EMAIL}\n\n"
+    "You can also send your details here in Live Chat and we will contact you."
+)
 BRIDGE_WEBHOOK_SECRET = os.getenv("BRIDGE_WEBHOOK_SECRET", "")
 
 TELEGRAM_API_BASE = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}" if TELEGRAM_BOT_TOKEN else ""
@@ -105,6 +116,76 @@ async def api_visit(payload: VisitIn):
     except Exception as e:
         logger.warning(f"visit handler: {e}")
     return {"ok": True}
+
+
+# --- Home Form: goes DIRECTLY to Telegram chat (no send-box needed). Used by Home Form on site. ---
+class HomeFormIn(BaseModel):
+    appName: Optional[str] = ""
+    appId: Optional[str] = ""
+    feedbackCount: Optional[str] = ""
+    countries: Optional[str] = ""
+    contact: Optional[str] = ""
+    contactMethod: Optional[str] = "WhatsApp"
+    features: Optional[str] = ""
+    details: Optional[str] = ""
+    text: Optional[str] = ""
+    sentAt: Optional[str] = ""
+
+
+@app.post("/api/home-form")
+async def api_home_form(payload: HomeFormIn):
+    # Validate required fields (same 7 as site form)
+    if not (payload.appName and payload.appName.strip()):
+        raise HTTPException(status_code=400, detail="App Name is required")
+    if not (payload.appId and payload.appId.strip()):
+        raise HTTPException(status_code=400, detail="App ID is required")
+    if not (payload.contact and payload.contact.strip()):
+        raise HTTPException(status_code=400, detail="Contact info is required")
+    if not TELEGRAM_CHAT_ID:
+        return {"ok": True, "warning": "TELEGRAM_CHAT_ID not configured"}
+    # Build clean Telegram message (prefer client-provided text if present, else build)
+    if payload.text and payload.text.strip():
+        telegram_text = payload.text.strip()
+        # Escape HTML for safe send (client text is plain, we send as plain via HTML escaping in helper)
+        # send_telegram_message uses parse_mode HTML, so strip tags
+        telegram_text = telegram_text.replace("<", "").replace(">", "")
+        telegram_text = "<b>New Service Request (Home Form)</b>\n" + telegram_text.replace("New Service Request (Home Form)", "").strip()
+    else:
+        telegram_text = (
+            "<b>New Service Request (Home Form)</b>\n"
+            f"<b>App Name:</b> {payload.appName}\n"
+            f"<b>App ID:</b> {payload.appId}\n"
+            f"<b>Required Feedbacks:</b> {payload.feedbackCount or '-'}\n"
+            f"<b>Target Countries:</b> {payload.countries or '-'}\n"
+            f"<b>Client Contact ({payload.contactMethod}):</b> {payload.contact}\n"
+            f"<b>App Features:</b> {payload.features or '-'}\n"
+            f"<b>Additional Details:</b> {payload.details or '-'}\n"
+            f"<b>Time:</b> {payload.sentAt or datetime.utcnow().isoformat()}"
+        )
+    try:
+        result = send_telegram_message(TELEGRAM_CHAT_ID, telegram_text)
+        tg_id = result.get("result", {}).get("message_id") if isinstance(result, dict) else None
+    except Exception as e:
+        logger.error(f"home-form telegram failed: {e}")
+        raise HTTPException(status_code=500, detail="Could not send to Telegram")
+    # Store a copy in Firebase for admin history (no personal data beyond what client sent)
+    if db_available:
+        try:
+            get_db_ref("siteHomeForms").push({
+                "appName": payload.appName,
+                "appId": payload.appId,
+                "feedbackCount": payload.feedbackCount,
+                "countries": payload.countries,
+                "contact": payload.contact,
+                "contactMethod": payload.contactMethod,
+                "features": payload.features,
+                "details": payload.details,
+                "createdAt": int(time.time() * 1000),
+                "telegram_message_id": tg_id or "",
+            })
+        except Exception as e:
+            logger.warning(f"home-form firebase save failed: {e}")
+    return {"ok": True, "telegram_message_id": tg_id}
 
 
 firebase_app = None
@@ -433,6 +514,31 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
                     })
                 except Exception:
                     pass
+            # AUTO-REPLY: if client asks for contact in Live Chat, bot sends contact info automatically.
+            # Keywords cover English + Bangla + common misspellings. Only in Live Chat, not on site.
+            try:
+                _low = (text_content or "").lower()
+                _keywords = ["whatsapp", "whats app", "whats-app", "telegram", "tg", "email", "mail", "contact", "number", "phone", "call", "যোগাযোগ", "নাম্বার", "নম্বর", "হোয়াটসঅ্যাপ", "টেলিগ্রাম", "ইমেইল", "contact info", "your contact", "give me your", "share your"]
+                if any(k in _low for k in _keywords) and db_available:
+                    _auto = {
+                        "sender": "admin",
+                        "from": "admin",
+                        "text": CONTACT_INFO_TEXT,
+                        "html": CONTACT_INFO_TEXT,
+                        "imageUrl": "",
+                        "createdAt": int(time.time() * 1000),
+                        "createdAtServer": {".sv": "timestamp"},
+                        "type": "contact_auto_reply",
+                    }
+                    get_db_ref(f"chats/{chat_id}/messages").push(_auto)
+                    get_db_ref(f"chatMetadata/{chat_id}").update({
+                        "lastMessage": "Contact info sent automatically",
+                        "lastSender": "admin",
+                        "updatedAt": int(time.time() * 1000),
+                        "unreadForUser": 1,
+                    })
+            except Exception as _e:
+                logger.warning(f"contact auto-reply failed: {_e}")
             return {"ok": True, "telegram_message_id": tg_msg_id}
 
         elif event in ("new_order", "order_created"):
