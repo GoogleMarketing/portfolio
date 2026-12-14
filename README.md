@@ -1,9 +1,5 @@
 # Google Marketing Portfolio - Real-Time Live Chat, Workspace, Telegram Bot & Admin Control
 
-**Live Portfolio:** https://googlemarketing.github.io/portfolio/  
-**Backend API:** https://portfolio-live-chat-bot.onrender.com  
-**Admin Email:** afshakil279@gmail.com
-
 Production-ready implementation of the Master Project Specification.
 
 ## Architecture Overview
