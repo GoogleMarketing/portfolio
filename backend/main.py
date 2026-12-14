@@ -99,16 +99,32 @@ def _pending_get(chat_id: str):
         return None
     if time.time() - float(p.get("ts", 0)) > PENDING_REPLY_TTL:
         pending_replies.pop(chat_id, None)
+    try:
+        if db_available:
+            db_set(f"pendingReplies/{chat_id}", None)
+    except Exception:
+        pass
         return None
     return p
 
 
 def _pending_set(chat_id: str, target: str):
     pending_replies[chat_id] = {"target": target, "ts": time.time()}
+    # FIX: also save to Firebase, so if Render restarts/sleeps, the pending reply is not lost.
+    try:
+        if db_available:
+            db_set(f"pendingReplies/{chat_id}", {"target": target, "ts": time.time()})
+    except Exception:
+        pass
 
 
 def _pending_clear(chat_id: str):
     pending_replies.pop(chat_id, None)
+    try:
+        if db_available:
+            db_set(f"pendingReplies/{chat_id}", None)
+    except Exception:
+        pass
 
 
 def _safe_send_telegram(chat_id: str, text: str):
@@ -209,7 +225,9 @@ async def api_home_form(payload: HomeFormIn):
     if not (payload.contact and payload.contact.strip()):
         raise HTTPException(status_code=400, detail="Contact info is required")
     if not TELEGRAM_CHAT_ID:
-        return {"ok": True, "warning": "TELEGRAM_CHAT_ID not configured"}
+        # FIX: old version returned ok:true with warning, frontend showed "Sent!" even though nothing was sent.
+        # Now it returns an error, frontend will show the fallback button instead of a false success.
+        raise HTTPException(status_code=500, detail="TELEGRAM_CHAT_ID not configured on server")
     # Build clean Telegram message (prefer client-provided text if present, else build)
     if payload.text and payload.text.strip():
         telegram_text = payload.text.strip()
@@ -535,7 +553,9 @@ async def telegram_bridge(request: Request, authorization: Optional[str] = Heade
             raise HTTPException(status_code=401, detail="Invalid Firebase token")
 
     if not TELEGRAM_CHAT_ID:
-        return {"ok": True, "warning": "TELEGRAM_CHAT_ID not configured"}
+        # FIX: old version returned ok:true with warning, frontend showed "Sent!" even though nothing was sent.
+        # Now it returns an error, frontend will show the fallback button instead of a false success.
+        raise HTTPException(status_code=500, detail="TELEGRAM_CHAT_ID not configured on server")
 
     try:
         if event == "account_created":
@@ -781,6 +801,11 @@ async def public_catalog():
     return {"ok": True, "services": services, "reviews": reviews}
 
 
+@app.get("/api/contact")
+async def public_contact():
+    """Contact only - no Firebase needed. Frontend fetches this always, even when Firebase is fine."""
+    return {"ok": True, "contact": {"whatsapp": CONTACT_WHATSAPP, "telegram": CONTACT_TELEGRAM, "email": CONTACT_EMAIL}}
+
 @app.get("/api/config")
 async def public_config():
     """Public (non-secret) config for the static site - FALLBACK ONLY.
@@ -798,9 +823,13 @@ async def public_config():
         "messagingSenderId": FIREBASE_MESSAGING_SENDER_ID,
         "appId": FIREBASE_APP_ID,
     }
-    if not any(firebase.values()):
-        return {"ok": False, "reason": "Firebase env vars not set on server"}
-    return {"ok": True, "firebase": firebase, "imgbbApiKey": IMGBB_API_KEY or "", "contact": {"whatsapp": CONTACT_WHATSAPP, "telegram": CONTACT_TELEGRAM, "email": CONTACT_EMAIL}}
+    # FIX: old version said ok:true even if only 1 key was set, frontend thought it was ready and overwrote good keys with empty ones.
+    # Now: ok:true only if ALL 7 keys are present. Contact is ALWAYS returned, even if Firebase is not ready, so frontend can still get WhatsApp/Telegram/Email.
+    contact = {"whatsapp": CONTACT_WHATSAPP, "telegram": CONTACT_TELEGRAM, "email": CONTACT_EMAIL}
+    if not all(firebase.values()):
+        missing = [k for k, v in firebase.items() if not v]
+        return {"ok": False, "reason": f"Missing Firebase keys: {','.join(missing)}", "firebase": firebase, "imgbbApiKey": IMGBB_API_KEY or "", "contact": contact}
+    return {"ok": True, "firebase": firebase, "imgbbApiKey": IMGBB_API_KEY or "", "contact": contact}
 
 
 @app.post("/api/telegram/webhook")
