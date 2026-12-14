@@ -34,5 +34,13 @@ services:
         sync: false
       - key: BOT_ADMIN_ID
         sync: false
+      - key: BRIDGE_WEBHOOK_SECRET
+        sync: false
+      - key: CONTACT_WHATSAPP
+        sync: false
+      - key: CONTACT_TELEGRAM
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
       - key: ADMIN_EMAIL
         value: afshakil279@gmail.com
